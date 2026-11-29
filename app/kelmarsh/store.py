@@ -174,7 +174,8 @@ def meta() -> dict:
             "q1": {"turbine": first_turbine, "day": q1_day, "component": "gearbox"},
             "q2": {"code": q2_code},
             "q3": {"turbine": int(first_event["turbine"].split()[-1]) if first_event else None,
-                   "event_start": first_event["start"] if first_event else None},
+                   "event_start": first_event["start"] if first_event else None,
+                   "event_id": first_event["event_id"] if first_event else None},
         },
     }
 
@@ -311,14 +312,28 @@ def missing_by_signal() -> dict:
     return dict(counts)
 
 
-@lru_cache(maxsize=1)
-def _observations_per_signal() -> dict:
-    rows = sparql("""SELECT ?id (COUNT(?o) AS ?n) WHERE {
-                       ?o sosa:observedProperty ?s . ?s dcterms:identifier ?id } GROUP BY ?id""")
+@lru_cache(maxsize=8)
+def _observations_per_signal(turbine: int | None = None) -> dict:
+    """Observations per signal, for all turbines or for one turbine."""
+    only = (f"?o sosa:hasFeatureOfInterest [ dcterms:identifier {lit(f'turbine:Kelmarsh_{int(turbine)}')} ] ."
+            if turbine is not None else "")
+    rows = sparql(f"""SELECT ?id (COUNT(?o) AS ?n) WHERE {{
+                       ?o sosa:observedProperty ?s . ?s dcterms:identifier ?id . {only} }} GROUP BY ?id""")
     return {r["id"]: r["n"] for r in rows}
 
 
-def signals() -> list[dict]:
+@lru_cache(maxsize=8)
+def _missing_per_signal(turbine: int | None = None) -> dict:
+    counts = Counter()
+    with open(_out("build_log", "missing_values.csv"), encoding="utf-8", newline="") as fh:
+        for row in csv.DictReader(fh):
+            if turbine is None or row.get("turbine") in (f"turbine:Kelmarsh_{turbine}", f"Kelmarsh {turbine}"):
+                counts[row.get("signal", "")] += 1
+    return dict(counts)
+
+
+def signals(turbine: int | None = None) -> list[dict]:
+    """The selected signals; `observations` and `missing` count all turbines, or only `turbine`."""
     rows = sparql("""
         SELECT ?id ?name ?unit ?scada_column ?column_index ?component ?component_name ?source_file ?source_line
         WHERE {
@@ -329,7 +344,7 @@ def signals() -> list[dict]:
           OPTIONAL { ?s km:columnIndex ?column_index }
           OPTIONAL { ?s km:measuresOn ?c . ?c dcterms:identifier ?component ; rdfs:label ?component_name }
         }""")
-    obs, missing = _observations_per_signal(), missing_by_signal()
+    obs, missing = _observations_per_signal(turbine), _missing_per_signal(turbine)
     for r in rows:
         r["observations"] = obs.get(r["id"], 0)
         r["missing"] = missing.get(r["id"], 0)
@@ -413,7 +428,7 @@ def _q1_note(turbine, day, component, df) -> str:
             f"{len(df)} of {expected} ten-minute values present, {expected - len(df)} missing (NaN in SCADA).")
 
 
-def _q3_note(turbine, event_start, before_min, after_min, wide, long) -> str:
+def _q3_note(turbine, event_start, before_min, after_min, wide, long, same_second=()) -> str:
     from datetime import datetime, timedelta
     t0 = datetime.strptime(event_start, "%Y-%m-%d %H:%M:%S")
     lo = (t0 - timedelta(minutes=before_min)).strftime("%Y-%m-%d %H:%M:%S")
@@ -427,9 +442,12 @@ def _q3_note(turbine, event_start, before_min, after_min, wide, long) -> str:
         return f"No observations of turbine:Kelmarsh_{turbine} between {lo} and {hi}: {why}."
     e = long.iloc[0]
     return (f"Event {e['event_id']} ({e['status']}, {e['code']} '{e['message']}', status line {e['event_line']}). "
-            f"Window {lo} to {hi}; {len(wide)} SCADA timestamps x {wide.shape[1] - 1} signals. "
+            f"Window {lo} to {hi}; {len(wide)} SCADA timestamps x {wide.shape[1] - 2} signals. "
             "Timestamps are the Greenbyte 10-minute stamps as exported; this is a time association only, "
-            "not a cause." + (f" Part of the window falls on day(s) not loaded: {not_loaded}." if not_loaded else ""))
+            "not a cause." + (f" Part of the window falls on day(s) not loaded: {not_loaded}." if not_loaded else "")
+            + (" Other alarms starting in the same second (same window): "
+               + ", ".join(f"{x['event_id']} ({x['code']} {x['message']})" for x in same_second) + "."
+               if same_second else ""))
 
 
 def run_query(name: str, **params) -> dict:
@@ -437,6 +455,7 @@ def run_query(name: str, **params) -> dict:
     includes the exact SPARQL text that was run."""
     _, sq = rdf_modules()
     st = rdf_store()
+    extra = {}
     if name == "q1":
         turbine, day = int(params.get("turbine", 6)), params.get("day", "2021-02-05")
         component = params.get("component", "gearbox")
@@ -455,17 +474,33 @@ def run_query(name: str, **params) -> dict:
             note = f"Events per turbine: {seen}." + (f" No events for: {none}." if none else "")
         files = ["q2.rq", "q2_counts.rq"]
     elif name == "q3":
-        turbine = int(params.get("turbine", 6))
-        event_start = params.get("event_start", "2021-02-05 08:33:07")
         before_min, after_min = int(params.get("before_min", 60)), int(params.get("after_min", 30))
-        df, text, long = sq.sq3(st, turbine, event_start, before_min, after_min)
-        note = _q3_note(turbine, event_start, before_min, after_min, df, long)
+        event_id = params.get("event_id")
+        if event_id:
+            found = sparql(f"""SELECT ?turbine ?start WHERE {{ ?e dcterms:identifier {lit(event_id)} ;
+                                 km:start ?start . ?t km:hasEvent ?e ; rdfs:label ?turbine }}""")
+            if not found:
+                raise ValueError(f"unknown event {event_id}")
+            turbine, event_start = int(found[0]["turbine"].split()[-1]), _dt(found[0]["start"])
+        else:
+            turbine = int(params.get("turbine", 6))
+            event_start = params.get("event_start", "2021-02-05 08:33:07")
+            at = sq.events_at(st, turbine, event_start)
+            event_id = at[0]["event_id"] if at else None
+        if event_id:
+            df, text, long = sq.sq3(st, turbine, event_start, before_min, after_min, event_id=event_id)
+        else:
+            df, text, long = sq.sq3(st, turbine, event_start, before_min, after_min)
+        same = [x for x in sq.events_at(st, turbine, event_start) if x["event_id"] != event_id]
+        note = _q3_note(turbine, event_start, before_min, after_min, df, long, same)
         files = ["q3.rq"]
+        extra = {"event_id": event_id, "event_start": event_start, "turbine": turbine,
+                 "same_second": same}
     else:
         raise ValueError(f"unknown query {name}")
     return {"query": name, "params": params, "note": note, "columns": list(df.columns),
             "rows": _records(df), "count": len(df), "path": PATHS[name],
-            "sparql": text, "sparql_files": [f"rdf/queries/{f}" for f in files]}
+            "sparql": text, "sparql_files": [f"rdf/queries/{f}" for f in files], **extra}
 
 
 _FORBIDDEN = re.compile(r"\b(INSERT|DELETE|LOAD|CLEAR|DROP|CREATE|ADD|MOVE|COPY|SERVICE)\b", re.I)

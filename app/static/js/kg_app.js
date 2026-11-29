@@ -141,5 +141,47 @@
     const baseOption = () => ({ color: COLORS, textStyle: { color: "#CBD5E1" }, tooltip: { trigger: "axis", backgroundColor: "#0E1424", borderColor: "#334155", textStyle: { color: "#F8FAFC" } },
         legend: { textStyle: { color: "#CBD5E1" }, type: "scroll" }, grid: { left: 56, right: 24, top: 40, bottom: 40, containLabel: true } });
 
-    window.kg = { api, esc, fmt, sourceButton, openEvidence, table, pathDiagram, chart, axis, baseOption, COLORS, colLetter, T };
+    /* Small multiples on one UTC time axis. rows: [{time: "YYYY-MM-DD hh:mm:ss", ...}] (10-minute
+       SCADA stamps); series: [{label, value(row)}]; alarm: exact alarm start "YYYY-MM-DD hh:mm:ss" or null.
+       Missing 10-minute stamps and missing values are drawn as gaps, the alarm line is placed at its
+       exact time (between two samples), and all charts share one cursor. */
+    const utcMs = (t) => Date.parse(t.replace(" ", "T") + "Z");
+    const hhmm = (ms) => new Date(ms).toISOString().slice(11, 16);
+    let chartGroup = 0;
+    function timeCharts(el, rows, series, alarm, { height = 165 } = {}) {
+        const group = `kgTime${++chartGroup}`;
+        const STEP = 600000;
+        const stamps = rows.map((r) => utcMs(r.time));
+        const lo = Math.min(...stamps), hi = Math.max(...stamps);
+        const byMs = new Map(rows.map((r) => [utcMs(r.time), r]));
+        const full = [];
+        for (let t = lo; t <= hi; t += STEP) full.push(t);
+        const alarmMs = alarm ? utcMs(alarm) : null;
+        el.innerHTML = series.map((_, i) => `<div class="kg-chart" style="height:${height}px" id="${group}_${i}"></div>`).join("");
+        const charts = series.map((s, i) => {
+            const ch = chart(document.getElementById(`${group}_${i}`));
+            ch.group = group;
+            const data = full.map((t) => [t, byMs.has(t) ? (s.value(byMs.get(t)) ?? null) : null]);
+            ch.setOption({
+                ...baseOption(), useUTC: true, legend: { show: false },
+                grid: { left: 60, right: 24, top: 26, bottom: 24, containLabel: true },
+                title: { text: s.title || s.label, textStyle: { color: "#CBD5E1", fontSize: 12 }, left: 4, top: 0 },
+                tooltip: { ...baseOption().tooltip, valueFormatter: (v) => (v === null || v === undefined ? "–" : fmt(v)),
+                    axisPointer: { type: "line", label: { formatter: (p) => `${hhmm(p.value)} UTC` } } },
+                xAxis: { type: "time", min: lo, max: hi, ...axis,
+                    axisLabel: { ...axis.axisLabel, formatter: (v) => hhmm(v), hideOverlap: true } },
+                yAxis: { type: "value", scale: true, ...axis },
+                series: [{ type: "line", data, connectNulls: false, symbolSize: 5, lineStyle: { width: 2 },
+                    markLine: alarmMs !== null && alarmMs >= lo - STEP && alarmMs <= hi + STEP ? {
+                        symbol: "none", silent: true, lineStyle: { color: "#EF4444", type: "dashed" },
+                        label: { formatter: `⚠ ${alarm.slice(11)}`, color: "#fca5a5" }, data: [{ xAxis: alarmMs }] } : undefined }],
+                color: [COLORS[i % COLORS.length]],
+            }, true);
+            return ch;
+        });
+        if (window.echarts && charts.length > 1) window.echarts.connect(group);
+        return charts;
+    }
+
+    window.kg = { api, esc, fmt, sourceButton, openEvidence, table, pathDiagram, chart, axis, baseOption, COLORS, colLetter, T, timeCharts };
 })();

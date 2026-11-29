@@ -40,7 +40,8 @@ def test_meta_comes_from_the_graph(client):
     assert (len(m["loaded_days"]["1"]), len(m["loaded_days"]["6"])) == (109, 118)
     assert m["defaults"]["q1"] == {"turbine": 6, "day": "2021-02-05", "component": "gearbox"}
     assert m["defaults"]["q2"] == {"code": 1050}
-    assert m["defaults"]["q3"] == {"turbine": 6, "event_start": "2021-02-05 08:33:07"}
+    assert m["defaults"]["q3"] == {"turbine": 6, "event_start": "2021-02-05 08:33:07",
+                                   "event_id": "event:Kelmarsh_6:L842"}
 
 
 def test_monthly_statistics_use_events_in_scope(client):
@@ -150,3 +151,30 @@ def test_checks_include_shacl(client):
     sh = client.get("/api/kg/checks").json()["shacl"]
     assert sh["violations"] == 0 and sh["triples"] == 3001601
     assert len(sh["extra_checks"]) == 6 and all(c["problems"] == 0 for c in sh["extra_checks"])
+
+
+def test_q3_alarms_in_the_same_second(client):
+    """Kelmarsh 6, 2021-02-05 08:40:36: codes 1050 (line 863) and 3570 (line 864) open separately."""
+    a = client.get("/api/kg/query/q3", params={"event_id": "event:Kelmarsh_6:L863"}).json()
+    b = client.get("/api/kg/query/q3", params={"event_id": "event:Kelmarsh_6:L864"}).json()
+    assert a["event_id"] == "event:Kelmarsh_6:L863" and b["event_id"] == "event:Kelmarsh_6:L864"
+    assert a["count"] == b["count"] == 9 and a["rows"] == b["rows"]          # same sampling window
+    assert "1050" in a["note"] and "3570" in b["note"]
+    assert [x["event_id"] for x in a["same_second"]] == ["event:Kelmarsh_6:L864"]
+    assert '"event:Kelmarsh_6:L864"' in b["sparql"]
+    # without an id: the first alarm of that second, never an error
+    c = client.get("/api/kg/query/q3", params={"turbine": 6, "event_start": "2021-02-05 08:40:36"}).json()
+    assert c["event_id"] == "event:Kelmarsh_6:L863"
+
+
+def test_q3_note_counts_13_signals(client):
+    q = client.get("/api/kg/query/q3").json()
+    assert "9 SCADA timestamps x 13 signals" in q["note"] and q["event_start"] == "2021-02-05 08:33:07"
+
+
+def test_signal_counts_per_turbine(client):
+    both = {s["id"]: s["observations"] for s in client.get("/api/kg/signals").json()}
+    k1 = {s["id"]: s["observations"] for s in client.get("/api/kg/signals", params={"turbine": 1}).json()}
+    k6 = {s["id"]: s["observations"] for s in client.get("/api/kg/signals", params={"turbine": 6}).json()}
+    assert all(k1[i] + k6[i] == both[i] for i in both)
+    assert sum(both.values()) == 413879

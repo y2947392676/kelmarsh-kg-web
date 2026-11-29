@@ -1,5 +1,5 @@
 (async () => {
-    const { api, fmt, esc, sourceButton, table, pathDiagram, chart, axis, baseOption, T } = window.kg;
+    const { api, fmt, esc, sourceButton, table, pathDiagram, T, timeCharts } = window.kg;
     const L = window.kgI18n;
     const tf = (key, vars) => T(key).replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? "");
     const [meta, components, codes, signals] = await Promise.all([api("meta"), api("components"), api("codes"), api("signals")]);
@@ -23,7 +23,7 @@
     field("q1", "component").value = D.q1.component;
     field("q2", "code").value = D.q2.code ?? "";
     field("q3", "turbine").value = D.q3.turbine ?? meta.turbines[0]?.number;
-    let q3Event = D.q3.event_start ? { turbine: D.q3.turbine, start: D.q3.event_start } : null;
+    let q3Event = D.q3.event_id ? { turbine: D.q3.turbine, start: D.q3.event_start, event_id: D.q3.event_id } : null;
 
     /* ---------- Q1: loaded alarm days of the turbine, searchable components */
     async function loadedDays(n) {
@@ -76,7 +76,7 @@
         const q = field("q3", "search").value.trim().toLowerCase();
         const evs = (await turbineEvents(n)).filter((e) => !q || `${e.start} ${e.status} ${e.code} ${e.message}`.toLowerCase().includes(q));
         document.getElementById("q3Selected").innerHTML = q3Event
-            ? `${T("q.selectedEvent")}: <b>Kelmarsh ${esc(q3Event.turbine)} · ${esc(q3Event.start)}</b>` : T("q.pickEvent");
+            ? `${T("q.selectedEvent")}: <b>Kelmarsh ${esc(q3Event.turbine)} · ${esc(q3Event.start)}${q3Event.code ? ` · ${esc(q3Event.code)}` : ""}</b> <code>${esc(q3Event.event_id || "")}</code>` : T("q.pickEvent");
         const el = document.getElementById("q3Events");
         table(el, [
             { labelText: T("tb.start"), render: (e) => esc(e.start) },
@@ -85,8 +85,11 @@
             { labelText: T("tb.message"), render: (e) => esc(e.message) }], evs, { limit: 60 });
         el.querySelector(".kg-table-wrap")?.style.setProperty("max-height", "260px");
         el.querySelectorAll("tbody tr").forEach((tr, i) => {
-            tr.classList.toggle("is-selected", q3Event && evs[i].start === q3Event.start && String(q3Event.turbine) === n);
-            tr.addEventListener("click", () => { q3Event = { turbine: Number(n), start: evs[i].start }; renderQ3Events(); run("q3"); });
+            tr.classList.toggle("is-selected", !!q3Event && evs[i].event_id === q3Event.event_id);
+            tr.addEventListener("click", () => {
+                q3Event = { turbine: Number(n), start: evs[i].start, event_id: evs[i].event_id, code: evs[i].code };
+                renderQ3Events(); run("q3");
+            });
         });
     }
     let searchTimer;
@@ -193,11 +196,22 @@ ORDER BY ?month ?turbine` },
             params = { code: r.code };
         } else {
             if (!q3Event) { note.textContent = T("q.pickEvent"); return; }
-            params = { turbine: q3Event.turbine, event_start: q3Event.start,
+            params = { event_id: q3Event.event_id, turbine: q3Event.turbine, event_start: q3Event.start,
                 before_min: field("q3", "before_min").value, after_min: field("q3", "after_min").value };
         }
+        /* clear the previous answer first, so that a slow or failed query never leaves it on screen */
+        current = null;
         note.textContent = "…";
-        current = await api(`query/${name}`, params);
+        ["resultTable", "resultExtra", "pathDiagram"].forEach((id) => { document.getElementById(id).innerHTML = ""; });
+        document.getElementById("resultCount").textContent = "";
+        document.getElementById("sparqlShown").textContent = "";
+        document.getElementById("sparqlFiles").textContent = "";
+        try {
+            current = await api(`query/${name}`, params, { quiet: true });
+        } catch (err) {
+            note.textContent = `${err.status || ""} ${err.message}`;
+            return;
+        }
         render();
     }
 
@@ -206,7 +220,7 @@ ORDER BY ?month ?turbine` },
         const n = Number(row.turbine.split(" ").pop());
         field("q3", "turbine").value = n;
         field("q3", "search").value = row.start.slice(0, 10);
-        q3Event = { turbine: n, start: row.start };
+        q3Event = { turbine: n, start: row.start, event_id: row.event_id, code: row.code };
         showTab("q3");
     }
 
@@ -215,24 +229,8 @@ ORDER BY ?month ?turbine` },
     const obsId = (turbine, time, signalName) =>
         `obs:${turbine.replace(" ", "_")}:${time.replace(" ", "T")}:${(sigByName[signalName]?.id || "").replace("signal:", "")}`;
 
-    function smallMultiples(el, rows, series, markTime) {
-        /* the alarm line is drawn at the last 10-minute row at or before the alarm time */
-        const cats = rows.map((r) => r.time.slice(11, 16));
-        const markCat = markTime ? cats.filter((c) => c <= markTime).pop() : null;
-        el.innerHTML = series.map((_, i) => `<div class="kg-chart" style="height:170px" id="sm${i}"></div>`).join("");
-        series.forEach((s, i) => {
-            const ch = chart(document.getElementById(`sm${i}`));
-            ch.setOption({
-                ...baseOption(), legend: { show: false }, grid: { left: 60, right: 20, top: 26, bottom: 24, containLabel: true },
-                title: { text: L.label(s.label), textStyle: { color: "#CBD5E1", fontSize: 12 }, left: 4, top: 0 },
-                xAxis: { type: "category", data: cats, ...axis },
-                yAxis: { type: "value", scale: true, ...axis },
-                series: [{ type: "line", data: rows.map((r) => r.value(s)), symbolSize: 5, lineStyle: { width: 2 },
-                    markLine: markCat ? { symbol: "none", lineStyle: { color: "#EF4444", type: "dashed" },
-                        label: { formatter: `⚠ ${markTime}`, color: "#fca5a5" }, data: [{ xAxis: markCat }] } : undefined }],
-                color: [window.kg.COLORS[i % window.kg.COLORS.length]],
-            }, true);
-        });
+    function smallMultiples(el, rows, series, alarm) {
+        timeCharts(el, rows, series.map((s) => ({ ...s, title: L.label(s.label) })), alarm, { height: 170 });
     }
 
     function render() {
@@ -270,8 +268,8 @@ ORDER BY ?month ?turbine` },
                     { label: "q.max", num: true, render: (x) => fmt(x.max, 2) }, { key: "lines", label: "q.lines" }], summary);
                 const times = [...new Set(r.rows.map((x) => x.time))].sort();
                 const lookup = {}; r.rows.forEach((x) => { lookup[`${x.signal}|${x.time}`] = x.value; });
-                smallMultiples(document.getElementById("q1charts"), times.map((t) => ({ time: t, value: (s) => lookup[`${s.label}|${t}`] ?? null })),
-                    names.map((n) => ({ label: n })));
+                smallMultiples(document.getElementById("q1charts"), times.map((t) => ({ time: t })),
+                    names.map((n) => ({ label: n, value: (row) => lookup[`${n}|${row.time}`] ?? null })), null);
             }
             table(tableEl, [
                 { key: "time", labelText: "time" }, { labelText: "signal", render: (x) => esc(L.label(x.signal)) },
@@ -302,11 +300,11 @@ ORDER BY ?month ?turbine` },
         }
 
         if (r.query === "q3") {
-            const m = /Event (event:\S+)/.exec(r.note);
+            const m = [null, r.event_id];
             const sigCols = r.columns.filter((c) => c !== "time" && c !== "scada_source_line");
             const t0 = r.rows[0];
             pathDiagram(diagram, [
-                { type: "Event", id: m ? m[1] : "–", count: r.params.event_start },
+                { type: "Event", id: m[1] || "–", count: r.event_start || "" },
                 { type: "Turbine", id: `turbine:Kelmarsh_${r.params.turbine}`, count: "1" },
                 { type: "Observation", id: t0 ? obsId(`Kelmarsh ${r.params.turbine}`, t0.time, sigByColumn[sigCols[0]]?.name) : "–", count: `${r.count} × ${sigCols.length}` },
                 { type: "Signal", id: sigCols[0] ? sigByColumn[sigCols[0]]?.id : "–", count: `${sigCols.length}` },
@@ -319,8 +317,8 @@ ORDER BY ?month ?turbine` },
                     const b = e.target.closest("[data-col]"); if (!b) return;
                     const i = chosen.indexOf(b.dataset.col); i >= 0 ? chosen.splice(i, 1) : chosen.push(b.dataset.col); render();
                 };
-                smallMultiples(document.getElementById("q3charts"), r.rows.map((x) => ({ time: x.time, value: (s) => x[s.label] })),
-                    chosen.filter((c) => sigCols.includes(c)).map((c) => ({ label: c })), r.params.event_start.slice(11, 16));
+                smallMultiples(document.getElementById("q3charts"), r.rows,
+                    chosen.filter((c) => sigCols.includes(c)).map((c) => ({ label: c, value: (row) => row[c] })), r.event_start);
             }
             table(tableEl, [
                 { key: "time", labelText: "time" },

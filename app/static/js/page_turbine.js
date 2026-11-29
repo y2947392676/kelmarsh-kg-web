@@ -1,6 +1,6 @@
 import { initTurbine3D } from "/static/js/turbine3d_app.js?v=2";
 
-const { api, fmt, esc, sourceButton, table, chart, axis, baseOption, T, COLORS } = window.kg;
+const { api, fmt, esc, sourceButton, table, chart, axis, baseOption, T, COLORS, timeCharts } = window.kg;
 const L = window.kgI18n;
 const N = window.KG_TURBINE;
 
@@ -14,7 +14,7 @@ const partComponents = (alias) => {
 };
 
 const [turbines, components, signals, days, events, meta] = await Promise.all([
-    api("turbines"), api("components"), api("signals"), api(`alarm-days/${N}`), api("events", { turbine: N }), api("meta")]);
+    api("turbines"), api("components"), api("signals", { turbine: N }), api(`alarm-days/${N}`), api("events", { turbine: N }), api("meta")]);
 const turbine = turbines.find((t) => t.number === N);
 const compById = Object.fromEntries(components.map((c) => [c.id, c]));
 const sigById = Object.fromEntries(signals.map((s) => [s.id, s]));
@@ -109,8 +109,14 @@ function renderEvents() {
 async function selectEvent(e) {
     state.event = e;
     renderEvents();
-    state.window = await api("query/q3", { turbine: N, event_start: e.start });
+    state.window = null;
     renderWindow();
+    try {
+        const w = await api("query/q3", { event_id: e.event_id, turbine: N, event_start: e.start }, { quiet: true });
+        if (state.event === e) { state.window = w; renderWindow(); }     /* ignore answers for an older selection */
+    } catch (err) {
+        document.getElementById("windowNote").textContent = `${err.status || ""} ${err.message}`;
+    }
 }
 
 /* ---------- signals around the selected alarm (query Q3) */
@@ -118,7 +124,7 @@ function renderWindow() {
     const note = document.getElementById("windowNote");
     const charts = document.getElementById("windowCharts");
     const tableEl = document.getElementById("windowTable");
-    if (!state.window) return;
+    if (!state.window) { note.textContent = state.event ? "…" : ""; charts.innerHTML = ""; tableEl.innerHTML = ""; return; }
     const w = state.window;
     note.textContent = `${w.note} ${T("tb.timeAssoc")}`;
     charts.innerHTML = ""; tableEl.innerHTML = "";
@@ -126,19 +132,10 @@ function renderWindow() {
     const sigCols = w.columns.filter((c) => c !== "time" && c !== "scada_source_line");
     const fromPart = partSignalColumns().filter((c) => sigCols.includes(c));
     const shown = fromPart.length ? fromPart : DEFAULT_SIGNALS.filter((c) => sigCols.includes(c));
-    const cats = w.rows.map((r) => r.time.slice(11, 16));
-    const alarm = state.event.start.slice(11, 16);
-    const markCat = cats.filter((c) => c <= alarm).pop();
-    charts.innerHTML = shown.map((_, i) => `<div class="kg-chart" style="height:160px" id="tw${i}"></div>`).join("");
-    shown.forEach((col, i) => {
-        const ch = chart(document.getElementById(`tw${i}`));
+    timeCharts(charts, w.rows, shown.map((col) => {
         const name = col.replace(/ \([^)]*\)$/, "");
-        ch.setOption({ ...baseOption(), legend: { show: false }, grid: { left: 60, right: 20, top: 26, bottom: 24, containLabel: true },
-            title: { text: L.label(name) + col.slice(name.length), textStyle: { color: "#CBD5E1", fontSize: 12 }, left: 4, top: 0 },
-            xAxis: { type: "category", data: cats, ...axis }, yAxis: { type: "value", scale: true, ...axis }, color: [COLORS[i % COLORS.length]],
-            series: [{ type: "line", data: w.rows.map((r) => r[col]), symbolSize: 5,
-                markLine: markCat ? { symbol: "none", lineStyle: { color: "#EF4444", type: "dashed" }, label: { formatter: `⚠ ${state.event.start.slice(11)}`, color: "#fca5a5" }, data: [{ xAxis: markCat }] } : undefined }] }, true);
-    });
+        return { label: col, title: L.label(name) + col.slice(name.length), value: (r) => r[col] };
+    }), w.event_start, { height: 160 });
     table(tableEl, [
         { key: "time", labelText: "time" },
         { labelText: T("q.evidence"), render: (r) => sourceButton(turbine.source_file, r.scada_source_line, shown.join("|")) },
@@ -150,6 +147,6 @@ renderAll();
 L.onChange(renderAll);
 
 /* start with the default Q3 alarm of the graph when it is on this turbine, otherwise the first alarm in scope */
-const first = (meta.defaults.q3.turbine === N && events.find((e) => e.start === meta.defaults.q3.event_start))
+const first = (meta.defaults.q3.turbine === N && events.find((e) => e.event_id === meta.defaults.q3.event_id))
     || events.find((e) => e.starts_in_scope !== false);
 if (first) selectEvent(first);

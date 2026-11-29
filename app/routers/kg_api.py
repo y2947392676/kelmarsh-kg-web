@@ -60,8 +60,9 @@ def codes():
 
 
 @router.get("/signals")
-def signals():
-    return _call(store.signals)
+def signals(turbine: int | None = None):
+    """Signals; with `turbine`, observation and missing-value counts of that turbine only."""
+    return _call(store.signals, turbine)
 
 
 @router.get("/components")
@@ -92,10 +93,13 @@ def query_q2(code: int = 1050):
 
 
 @router.get("/query/q3")
-def query_q3(turbine: int = 6,
+def query_q3(event_id: str | None = Query(None, pattern=r"^event:Kelmarsh_\d+:L\d+$"),
+             turbine: int = 6,
              event_start: str = Query("2021-02-05 08:33:07", pattern=r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$"),
              before_min: int = Query(60, ge=0, le=720), after_min: int = Query(30, ge=0, le=720)):
-    return _call(store.run_query, "q3", turbine=turbine, event_start=event_start,
+    """The alarm is chosen by `event_id` (several alarms can start in the same second); without
+    it, by turbine and start time (the first alarm of that second)."""
+    return _call(store.run_query, "q3", event_id=event_id, turbine=turbine, event_start=event_start,
                  before_min=before_min, after_min=after_min)
 
 
