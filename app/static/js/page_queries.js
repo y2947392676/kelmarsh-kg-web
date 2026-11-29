@@ -97,10 +97,79 @@
     function showTab(name, autoRun = true) {
         document.querySelectorAll("[data-tab]").forEach((b) => b.classList.toggle("is-active", b.dataset.tab === name));
         document.querySelectorAll("[data-pane]").forEach((p) => { p.hidden = p.dataset.pane !== name; });
+        ["pathPanel", "sparqlPanel", "resultPanel"].forEach((id) => { document.getElementById(id).hidden = name === "sparql"; });
         history.replaceState(null, "", `#${name}`);
         if (name === "q3") renderQ3Events();
+        if (name === "sparql") return;
         if (autoRun) run(name);
     }
+
+    /* ---------- SPARQL console */
+    const EXAMPLES = [
+        { label: "Alarm codes and how often they occur", query:
+`SELECT ?code ?message (COUNT(?e) AS ?events)
+WHERE {
+  ?e a km:Event ; km:hasCode ?c .
+  ?c km:code ?code ; skos:prefLabel ?message .
+}
+GROUP BY ?code ?message
+ORDER BY DESC(?events)` },
+        { label: "Signals, units and the component they measure", query:
+`SELECT ?signal ?unit ?component ?justification
+WHERE {
+  ?s a km:Signal ; rdfs:label ?signal ; km:unit ?unit .
+  OPTIONAL {
+    ?s km:measuresOn ?c . ?c rdfs:label ?component .
+    ?st rdf:subject ?s ; rdf:object ?c ; km:justification ?justification .
+  }
+}
+ORDER BY ?signal` },
+        { label: "Trace one fact to its source row (Status line 842)", query:
+`SELECT ?event ?status ?start ?code ?message ?file ?line
+WHERE {
+  ?e dcterms:identifier "event:Kelmarsh_6:L842" ;
+     dcterms:identifier ?event ; km:status ?status ; km:start ?start ;
+     km:hasCode [ km:code ?code ; skos:prefLabel ?message ] ;
+     prov:wasDerivedFrom [ km:sourceFile ?file ; km:sourceLine ?line ] .
+}` },
+        { label: "Highest drive train acceleration per turbine", query:
+`SELECT ?turbine (MAX(?value) AS ?max_mm_ss)
+WHERE {
+  ?s dcterms:identifier "signal:drive_train_acceleration" .
+  ?o sosa:observedProperty ?s ; sosa:hasSimpleResult ?value ;
+     sosa:hasFeatureOfInterest [ rdfs:label ?turbine ] .
+}
+GROUP BY ?turbine` },
+        { label: "Stop events per month and turbine", query:
+`SELECT ?turbine ?month (COUNT(?e) AS ?stops)
+WHERE {
+  ?t km:hasEvent ?e ; rdfs:label ?turbine .
+  ?e km:status "Stop" ; km:start ?start ; km:startsInScope true .
+  BIND(SUBSTR(STR(?start), 1, 7) AS ?month)
+}
+GROUP BY ?turbine ?month
+ORDER BY ?month ?turbine` },
+    ];
+    const exampleSel = document.getElementById("sparqlExample");
+    const sparqlText = document.getElementById("sparqlText");
+    exampleSel.innerHTML = EXAMPLES.map((x, i) => `<option value="${i}">${esc(x.label)}</option>`).join("");
+    exampleSel.onchange = () => { sparqlText.value = EXAMPLES[exampleSel.value].query; };
+    sparqlText.value = EXAMPLES[0].query;
+    document.getElementById("sparqlForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const note = document.getElementById("sparqlNote"), out = document.getElementById("sparqlResult");
+        note.textContent = "…"; out.innerHTML = "";
+        const t0 = performance.now();
+        const r = await fetch("/api/kg/sparql", { method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ query: sparqlText.value }) });
+        const body = await r.json().catch(() => ({}));
+        if (!r.ok) { note.textContent = `${r.status}: ${typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail)}`; return; }
+        const secs = ((performance.now() - t0) / 1000).toFixed(1);
+        note.textContent = `${fmt(body.count)} ${T("q.consoleRows")} · ${tf("q.consoleTime", { s: secs })}` +
+            (body.truncated ? ` · ${tf("q.consoleTruncated", { n: body.limit })}` : "");
+        table(out, body.columns.map((c) => ({ labelText: c, render: (x) => typeof x[c] === "number" ? fmt(x[c]) : esc(x[c] ?? "") })),
+            body.rows, { limit: 500 });
+    });
     document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
     document.querySelectorAll("form[data-query]").forEach((f) => f.addEventListener("submit", (e) => { e.preventDefault(); run(f.dataset.query); }));
 
@@ -170,6 +239,8 @@
         if (!current) return;
         const r = current;
         document.getElementById("queryNote").textContent = r.note;
+        document.getElementById("sparqlShown").textContent = r.sparql || "";
+        document.getElementById("sparqlFiles").textContent = (r.sparql_files || []).join(", ");
         document.getElementById("resultCount").textContent = `${fmt(r.count)} ${T("common.rows")}`;
         const extra = document.getElementById("resultExtra");
         const tableEl = document.getElementById("resultTable");
@@ -263,5 +334,5 @@
     await fillQ1Days();
     L.onChange(() => { fillQ1Components(); fillQ2Codes(); fillQ1Days(); if (!document.querySelector('[data-pane="q3"]').hidden) renderQ3Events(); render(); });
     const start = (location.hash || "#q1").slice(1);
-    showTab(/^q[123]$/.test(start) ? start : "q1");
+    showTab(/^(q[123]|sparql)$/.test(start) ? start : "q1");
 })();

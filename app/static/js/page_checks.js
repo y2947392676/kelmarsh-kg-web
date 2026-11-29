@@ -1,7 +1,7 @@
 (async () => {
     const { api, fmt, esc, sourceButton, table, T } = window.kg;
     const L = window.kgI18n;
-    const { results: r, sample } = await api("checks");
+    const { results: r, sample, shacl } = await api("checks");
     const pill = (ok, text) => `<span class="kg-status ${ok ? "ok" : "wrong"}">${esc(text)}</span>`;
 
     /* the column names the sample sheet cites, e.g. "column 1 (Date and time) | column 213 (Rotor speed (RPM))" */
@@ -23,6 +23,20 @@
         document.getElementById("rebuild").innerHTML = `<table class="kg-table"><tbody>
             <tr><td>${T("ck.rebuildSame")}</td><td>${pill(same, same ? T("ck.ok") : "!")}</td></tr>
             <tr><td>${T("ck.reimport")}</td><td class="num">${fmt(n[0])} → ${fmt(n[1])}<br>${fmt(e[0])} → ${fmt(e[1])}</td></tr></tbody></table>`;
+
+        const sh = document.getElementById("shacl");
+        if (!shacl || shacl.violations === undefined || shacl.violations === null) {
+            sh.innerHTML = `<p class="kg-muted">${T("ck.shaclMissing")}</p>`;
+        } else {
+            sh.innerHTML = `<div class="kg-kpis" style="grid-template-columns: repeat(2, minmax(0, 1fr));">
+                <div class="kg-kpi"><span>${T("ck.shaclTriples")}</span><strong>${fmt(shacl.triples)}</strong></div>
+                <div class="kg-kpi ${shacl.violations === 0 ? "is-good" : ""}"><span>${T("ck.shaclViolations")}</span><strong>${fmt(shacl.violations)}</strong></div></div>
+                <div id="shaclExtra"></div>`;
+            table(document.getElementById("shaclExtra"), [
+                { labelText: T("ck.check"), render: (x) => esc(x.check) },
+                { labelText: T("ck.problems"), num: true, render: (x) => fmt(x.problems) },
+                { labelText: "", render: (x) => pill(x.problems === 0, x.problems === 0 ? T("ck.ok") : "!") }], shacl.extra_checks);
+        }
 
         document.getElementById("sampleKpis").innerHTML = `
             <div class="kg-kpi"><span>${T("ck.sample")}</span><strong>${r.sample_size}</strong></div>

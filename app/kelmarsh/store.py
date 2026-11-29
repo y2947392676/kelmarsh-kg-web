@@ -1,9 +1,11 @@
-"""Read-only access to the Kelmarsh Task 1 knowledge graph.
+"""Read-only access to the Kelmarsh Task 1 knowledge graph, through SPARQL.
 
 The graph, the checks and the queries belong to the course project `kelmarsh_kg`
 (default: the sibling folder ../kelmarsh_kg, or the folder in KELMARSH_KG_DIR).
-This module never changes that project: it loads its saved graph, imports its
-query functions and reads its output files and source CSV files.
+This module never changes that project. It loads the project's RDF version of the graph
+(output/rdf/kelmarsh_task1.nt.gz + rdf/ontology.ttl) into an in-memory Oxigraph store and
+answers every data request with a SPARQL query; Q1-Q3 run the project's own query files
+(rdf/queries/*.rq). It also reads the project's check reports and source CSV files.
 """
 from __future__ import annotations
 
@@ -35,8 +37,9 @@ def _find_kg_dir() -> Path:
 KG_DIR = _find_kg_dir().resolve()
 
 _lock = threading.Lock()
-_graph = None
+_store = None
 _modules = None
+_rdf_modules = None
 
 
 class KGUnavailable(RuntimeError):
@@ -56,32 +59,66 @@ def modules():
     return _modules
 
 
-def graph():
-    """The saved Task 1 graph (88 MB pickle), loaded on first use."""
-    global _graph
-    if _graph is None:
+def rdf_modules():
+    """Import kg_rdf (namespaces, store, query files) and sparql_queries from kelmarsh_kg (once)."""
+    global _rdf_modules
+    if _rdf_modules is None:
+        modules()
+        if not (KG_DIR / "kg_rdf.py").exists():
+            raise KGUnavailable(f"{KG_DIR} has no RDF version (kg_rdf.py); update the kelmarsh-wind-farm-kg clone")
+        _rdf_modules = (importlib.import_module("kg_rdf"), importlib.import_module("sparql_queries"))
+    return _rdf_modules
+
+
+def rdf_store():
+    """The RDF graph in an in-memory Oxigraph SPARQL store, loaded on first use (about 6 s).
+    Without the RDF file (an older clone), it is exported once from the saved graph."""
+    global _store
+    if _store is None:
         with _lock:
-            if _graph is None:
-                kg_common, _ = modules()
-                try:
-                    _graph = kg_common.load_graph()
-                except FileNotFoundError as exc:
-                    raise KGUnavailable(f"{exc}. Run `python build.py` in {KG_DIR}.") from exc
-    return _graph
+            if _store is None:
+                kg_rdf, _ = rdf_modules()
+                if not kg_rdf.NT_EXPORT.exists():
+                    kg_common, _ = modules()
+                    try:
+                        kg_rdf.write_ntriples(kg_common.load_graph())
+                    except FileNotFoundError as exc:
+                        raise KGUnavailable(f"{exc}. Run `python build.py` in {KG_DIR}.") from exc
+                _store = kg_rdf.open_store()
+    return _store
+
+
+def sparql(query: str) -> list[dict]:
+    """Run a SELECT query (the standard prefixes are added) and return rows of Python values."""
+    kg_rdf, _ = rdf_modules()
+    return kg_rdf.select(rdf_store(), query)
+
+
+def lit(value) -> str:
+    """A Python value as a SPARQL literal (strings are escaped)."""
+    kg_rdf, _ = rdf_modules()
+    return kg_rdf.sparql_literal(value)
+
+
+def _dt(value: str) -> str:
+    """xsd:dateTime of the RDF graph ('2021-02-05T08:33:07Z') -> '2021-02-05 08:33:07' (UTC)."""
+    return value.replace("T", " ").rstrip("Z")
 
 
 def warm_up():
-    """Load the graph in a background thread so the first page is fast."""
+    """Load the RDF store in a background thread so the first page is fast."""
     def _load():
         try:
-            graph()
-        except KGUnavailable:
+            rdf_store()
+            for n in scope_turbines():
+                loaded_days(n)
+        except Exception:      # reported by the API on the first request
             pass
     threading.Thread(target=_load, daemon=True).start()
 
 
 def is_loaded() -> bool:
-    return _graph is not None
+    return _store is not None
 
 
 def _out(*parts) -> Path:
@@ -117,10 +154,8 @@ def scope_turbines() -> list[int]:
 def meta() -> dict:
     """What the built graph contains (turbines, years, alarm days) and sensible query defaults.
     Everything is read from the graph, so new turbines or years appear without code changes."""
-    G = graph()
-    q = modules()[1]
     tlist = turbines()
-    days = {t["number"]: sorted(q.loaded_days(G, t["id"])) for t in tlist}
+    days = {t["number"]: sorted(loaded_days(t["number"])) for t in tlist}
     years = sorted({d[:4] for ds in days.values() for d in ds})
     evs = events()
     in_scope = [e for e in evs if e["starts_in_scope"]]
@@ -179,19 +214,38 @@ def fact_sample() -> list[dict]:
         return list(csv.DictReader(fh))
 
 
+@lru_cache(maxsize=16)
+def loaded_days(turbine: int) -> frozenset:
+    """Days for which SCADA rows of this turbine are in the graph (the alarm days of the build)."""
+    rows = sparql(f"""
+        SELECT DISTINCT (SUBSTR(STR(?time), 1, 10) AS ?day) WHERE {{
+          ?t dcterms:identifier {lit(f"turbine:Kelmarsh_{int(turbine)}")} .
+          ?o sosa:hasFeatureOfInterest ?t ; sosa:resultTime ?time .
+        }}""")
+    return frozenset(r["day"] for r in rows)
+
+
 def turbines() -> list[dict]:
-    G = graph()
+    rows = sparql("""
+        SELECT ?id ?name ?model ?tz ?file ?line
+               (COUNT(?e) AS ?events)
+               (SUM(IF(COALESCE(?status, "") = "Stop", 1, 0)) AS ?stop)
+               (SUM(IF(COALESCE(?status, "") = "Warning", 1, 0)) AS ?warning)
+        WHERE {
+          ?t a km:Turbine ; dcterms:identifier ?id ; rdfs:label ?name ; km:model ?model ;
+             prov:wasDerivedFrom ?row .
+          ?row km:sourceFile ?file ; km:sourceLine ?line .
+          OPTIONAL { ?t km:timeZone ?tz }
+          OPTIONAL { ?t km:hasEvent ?e . ?e km:status ?status }
+        }
+        GROUP BY ?id ?name ?model ?tz ?file ?line""")
     out = []
-    for tid, d in G.nodes(data=True):
-        if d["type"] != "Turbine":
-            continue
-        status = Counter(G.nodes[v]["status"] for _, v, k in G.out_edges(tid, keys=True) if k == "HAS_EVENT")
-        days = modules()[1].loaded_days(G, tid)
-        out.append({"id": tid, "name": d["name"], "number": int(d["name"].split()[-1]),
-                    "model": d["model"], "time_zone": d.get("time_zone"),
-                    "source_file": d["source_file"], "source_line": d["source_line"],
-                    "events": sum(status.values()), "stop": status.get("Stop", 0),
-                    "warning": status.get("Warning", 0), "alarm_days": len(days)})
+    for r in rows:
+        n = int(r["name"].split()[-1])
+        out.append({"id": r["id"], "name": r["name"], "number": n, "model": r["model"],
+                    "time_zone": r["tz"], "source_file": r["file"], "source_line": r["line"],
+                    "events": r["events"], "stop": r["stop"], "warning": r["warning"],
+                    "alarm_days": len(loaded_days(n))})
     return sorted(out, key=lambda t: t["number"])
 
 
@@ -206,27 +260,32 @@ def overview() -> dict:
 # ---------------------------------------------------------------- lists
 def events(turbine: int | None = None, code: int | None = None, status: str | None = None,
            day: str | None = None) -> list[dict]:
-    G = graph()
-    rows = []
-    for tid, eid, k in G.edges(keys=True):
-        if k != "HAS_EVENT":
-            continue
-        t = G.nodes[tid]
-        if turbine is not None and t["name"] != f"Kelmarsh {turbine}":
-            continue
-        e = G.nodes[eid]
-        cid = next(v for _, v, kk in G.out_edges(eid, keys=True) if kk == "HAS_CODE")
-        c = G.nodes[cid]
-        if code is not None and c["code"] != code:
-            continue
-        if status and e["status"] != status:
-            continue
-        if day and not e["start"].startswith(day):
-            continue
-        rows.append({"event_id": eid, "turbine": t["name"], "status": e["status"], "start": e["start"],
-                     "end": e["end"], "duration": e.get("duration"), "code": c["code"],
-                     "message": c["message"], "starts_in_scope": e.get("starts_in_scope", True),
-                     "source_file": e["source_file"], "source_line": e["source_line"]})
+    filters = []
+    if turbine is not None:
+        filters.append(f"FILTER(?turbine = {lit(f'Kelmarsh {int(turbine)}')})")
+    if code is not None:
+        filters.append(f"FILTER(?code = {int(code)})")
+    if status:
+        filters.append(f"FILTER(?status = {lit(status)})")
+    if day:
+        filters.append(f"FILTER(STRSTARTS(STR(?start), {lit(day)}))")
+    rows = sparql(f"""
+        SELECT ?event_id ?turbine ?status ?start ?end ?duration ?code ?message ?starts_in_scope
+               ?source_file ?source_line
+        WHERE {{
+          ?t km:hasEvent ?e ; rdfs:label ?turbine .
+          ?e dcterms:identifier ?event_id ; km:status ?status ; km:start ?start ; km:end ?end ;
+             km:hasCode ?c ; prov:wasDerivedFrom ?row .
+          ?row km:sourceFile ?source_file ; km:sourceLine ?source_line .
+          OPTIONAL {{ ?e km:duration ?duration }}
+          OPTIONAL {{ ?e km:startsInScope ?starts_in_scope }}
+          ?c km:code ?code ; skos:prefLabel ?message .
+          {" ".join(filters)}
+        }}""")
+    for r in rows:
+        r["start"], r["end"] = _dt(r["start"]), _dt(r["end"])
+        if r["starts_in_scope"] is None:
+            r["starts_in_scope"] = True
     return sorted(rows, key=lambda r: (r["turbine"], r["start"], r["source_line"]))
 
 
@@ -252,49 +311,62 @@ def missing_by_signal() -> dict:
     return dict(counts)
 
 
+@lru_cache(maxsize=1)
+def _observations_per_signal() -> dict:
+    rows = sparql("""SELECT ?id (COUNT(?o) AS ?n) WHERE {
+                       ?o sosa:observedProperty ?s . ?s dcterms:identifier ?id } GROUP BY ?id""")
+    return {r["id"]: r["n"] for r in rows}
+
+
 def signals() -> list[dict]:
-    G = graph()
-    obs = Counter()
-    for _, v, k in G.edges(keys=True):
-        if k == "OF_SIGNAL":
-            obs[v] += 1
-    missing = missing_by_signal()
-    out = []
-    for sid, d in G.nodes(data=True):
-        if d["type"] != "Signal":
-            continue
-        comp = next((v for _, v, k in G.out_edges(sid, keys=True) if k == "MEASURES_ON"), None)
-        out.append({"id": sid, "name": d["name"], "unit": d["unit"], "scada_column": d.get("scada_column"),
-                    "column_index": d.get("column_index"), "component": comp,
-                    "component_name": G.nodes[comp]["name"] if comp else None,
-                    "observations": obs[sid],
-                    "missing": missing.get(sid, 0),
-                    "source_file": d["source_file"], "source_line": d["source_line"]})
-    return sorted(out, key=lambda r: r["name"])
+    rows = sparql("""
+        SELECT ?id ?name ?unit ?scada_column ?column_index ?component ?component_name ?source_file ?source_line
+        WHERE {
+          ?s a km:Signal ; dcterms:identifier ?id ; rdfs:label ?name ; km:unit ?unit ;
+             prov:wasDerivedFrom ?row .
+          ?row km:sourceFile ?source_file ; km:sourceLine ?source_line .
+          OPTIONAL { ?s km:scadaColumn ?scada_column }
+          OPTIONAL { ?s km:columnIndex ?column_index }
+          OPTIONAL { ?s km:measuresOn ?c . ?c dcterms:identifier ?component ; rdfs:label ?component_name }
+        }""")
+    obs, missing = _observations_per_signal(), missing_by_signal()
+    for r in rows:
+        r["observations"] = obs.get(r["id"], 0)
+        r["missing"] = missing.get(r["id"], 0)
+    return sorted(rows, key=lambda r: r["name"])
 
 
 def components() -> list[dict]:
-    G = graph()
-    out = []
-    for cid, d in G.nodes(data=True):
-        if d["type"] != "Component":
-            continue
-        sigs = []
-        for sid, _, k in G.in_edges(cid, keys=True):
-            if k == "MEASURES_ON":
-                e = G.edges[sid, cid, k]
-                sigs.append({"id": sid, "name": G.nodes[sid]["name"], "unit": G.nodes[sid]["unit"],
-                             "evidence": e.get("evidence"), "justification": e.get("justification"),
-                             "source_file": e["source_file"], "source_line": e["source_line"]})
-        out.append({"id": cid, "name": d["name"], "signals": sorted(sigs, key=lambda s: s["name"])})
-    return sorted(out, key=lambda c: c["id"])
+    """Components with the signals linked to them; the evidence of each MEASURES_ON link is read
+    from its reified statement (source row, evidence type, justification)."""
+    rows = sparql("""
+        SELECT ?cid ?cname ?sid ?sname ?unit ?evidence ?justification ?source_file ?source_line
+        WHERE {
+          ?c a km:Component ; dcterms:identifier ?cid ; rdfs:label ?cname .
+          OPTIONAL {
+            ?s km:measuresOn ?c ; dcterms:identifier ?sid ; rdfs:label ?sname ; km:unit ?unit .
+            ?st rdf:subject ?s ; rdf:predicate km:measuresOn ; rdf:object ?c ;
+                km:evidence ?evidence ; prov:wasDerivedFrom ?row .
+            ?row km:sourceFile ?source_file ; km:sourceLine ?source_line .
+            OPTIONAL { ?st km:justification ?justification }
+          }
+        }""")
+    comps = {}
+    for r in rows:
+        c = comps.setdefault(r["cid"], {"id": r["cid"], "name": r["cname"], "signals": []})
+        if r["sid"]:
+            c["signals"].append({"id": r["sid"], "name": r["sname"], "unit": r["unit"],
+                                 "evidence": r["evidence"], "justification": r["justification"],
+                                 "source_file": r["source_file"], "source_line": r["source_line"]})
+    for c in comps.values():
+        c["signals"].sort(key=lambda x: x["name"])
+    return sorted(comps.values(), key=lambda c: c["id"])
 
 
 def alarm_days(turbine: int) -> list[dict]:
     """Days on which Stop/Warning events start; `loaded` = SCADA rows of that day are in the graph
     (only alarm days inside the scope of the build are loaded)."""
-    G = graph()
-    loaded = modules()[1].loaded_days(G, f"turbine:Kelmarsh_{turbine}")
+    loaded = loaded_days(turbine)
     per = defaultdict(Counter)
     for e in events(turbine=turbine):
         per[e["start"][:10]][e["status"]] += 1
@@ -328,21 +400,113 @@ PATHS = {
 }
 
 
+def _q1_note(turbine, day, component, df) -> str:
+    n_sig = sparql(f"""SELECT (COUNT(?s) AS ?n) WHERE {{
+        ?c dcterms:identifier {lit(f"component:{component}")} . ?s km:measuresOn ?c }}""")[0]["n"]
+    if not n_sig:
+        return f"No selected signal is linked to component:{component}; no measurements to return."
+    if day not in loaded_days(turbine):
+        return (f"{day} was not loaded for turbine:Kelmarsh_{turbine}: only days on which a Stop/Warning "
+                "event starts in 2021 are imported. This is not a missing value in SCADA.")
+    expected = 144 * n_sig
+    return (f"{n_sig} signals linked to component:{component} via MEASURES_ON (manual starter table); "
+            f"{len(df)} of {expected} ten-minute values present, {expected - len(df)} missing (NaN in SCADA).")
+
+
+def _q3_note(turbine, event_start, before_min, after_min, wide, long) -> str:
+    from datetime import datetime, timedelta
+    t0 = datetime.strptime(event_start, "%Y-%m-%d %H:%M:%S")
+    lo = (t0 - timedelta(minutes=before_min)).strftime("%Y-%m-%d %H:%M:%S")
+    hi = (t0 + timedelta(minutes=after_min)).strftime("%Y-%m-%d %H:%M:%S")
+    not_loaded = [d for d in sorted({lo[:10], hi[:10]}) if d not in loaded_days(turbine)]
+    if not len(long):
+        if not any(e["start"] == event_start for e in events(turbine=turbine, day=event_start[:10])):
+            return f"No Stop/Warning event of turbine:Kelmarsh_{turbine} starts at {event_start}."
+        why = (f"day(s) {not_loaded} not loaded (only alarm days starting in 2021 are imported)"
+               if not_loaded else "all values in the window are NaN in SCADA")
+        return f"No observations of turbine:Kelmarsh_{turbine} between {lo} and {hi}: {why}."
+    e = long.iloc[0]
+    return (f"Event {e['event_id']} ({e['status']}, {e['code']} '{e['message']}', status line {e['event_line']}). "
+            f"Window {lo} to {hi}; {len(wide)} SCADA timestamps x {wide.shape[1] - 1} signals. "
+            "Timestamps are the Greenbyte 10-minute stamps as exported; this is a time association only, "
+            "not a cause." + (f" Part of the window falls on day(s) not loaded: {not_loaded}." if not_loaded else ""))
+
+
 def run_query(name: str, **params) -> dict:
-    G = graph()
-    q = modules()[1]
+    """Run Q1-Q3 with the SPARQL query files of kelmarsh_kg (rdf/queries/*.rq). The response
+    includes the exact SPARQL text that was run."""
+    _, sq = rdf_modules()
+    st = rdf_store()
     if name == "q1":
-        df, note = q.q1(G, int(params.get("turbine", 6)), params.get("day", "2021-02-05"),
-                        params.get("component", "gearbox"))
+        turbine, day = int(params.get("turbine", 6)), params.get("day", "2021-02-05")
+        component = params.get("component", "gearbox")
+        df, text = sq.sq1(st, turbine, day, component)
+        note = _q1_note(turbine, day, component, df)
+        files = ["q1.rq"]
     elif name == "q2":
-        df, note = q.q2(G, int(params.get("code", 1050)))
+        code = int(params.get("code", 1050))
+        df, text, counts = sq.sq2(st, code)
+        per = {c["turbine"]: c["events"] for c in counts}
+        if not len(df):
+            note = f"code:{code} does not occur in the selected Stop/Warning records."
+        else:
+            seen = {k: v for k, v in per.items() if v}
+            none = [k for k, v in per.items() if not v]
+            note = f"Events per turbine: {seen}." + (f" No events for: {none}." if none else "")
+        files = ["q2.rq", "q2_counts.rq"]
     elif name == "q3":
-        df, note = q.q3(G, int(params.get("turbine", 6)), params.get("event_start", "2021-02-05 08:33:07"),
-                        int(params.get("before_min", 60)), int(params.get("after_min", 30)))
+        turbine = int(params.get("turbine", 6))
+        event_start = params.get("event_start", "2021-02-05 08:33:07")
+        before_min, after_min = int(params.get("before_min", 60)), int(params.get("after_min", 30))
+        df, text, long = sq.sq3(st, turbine, event_start, before_min, after_min)
+        note = _q3_note(turbine, event_start, before_min, after_min, df, long)
+        files = ["q3.rq"]
     else:
         raise ValueError(f"unknown query {name}")
     return {"query": name, "params": params, "note": note, "columns": list(df.columns),
-            "rows": _records(df), "count": len(df), "path": PATHS[name]}
+            "rows": _records(df), "count": len(df), "path": PATHS[name],
+            "sparql": text, "sparql_files": [f"rdf/queries/{f}" for f in files]}
+
+
+_FORBIDDEN = re.compile(r"\b(INSERT|DELETE|LOAD|CLEAR|DROP|CREATE|ADD|MOVE|COPY|SERVICE)\b", re.I)
+
+
+def run_sparql(query: str, limit: int = 500) -> dict:
+    """Run a SELECT query typed by the user. Store.query() cannot change the store (updates need
+    Store.update()); SERVICE is refused so that no other server is contacted. Only the first
+    `limit` rows are returned."""
+    kg_rdf, _ = rdf_modules()
+    text = query.strip()
+    if not re.search(r"\bSELECT\b", text, re.I) or _FORBIDDEN.search(text):
+        raise ValueError("Only SELECT queries over this graph are allowed here.")
+    if not re.search(r"\bPREFIX\b", text, re.I):
+        text = kg_rdf.SPARQL_PREFIXES + text
+    try:
+        res = rdf_store().query(text)
+        names = [v.value for v in res.variables]
+        rows, more = [], False
+        for i, sol in enumerate(res):
+            if i >= limit:
+                more = True
+                break
+            rows.append({n: _clean(kg_rdf.term_value(sol[n])) for n in names})
+    except (SyntaxError, OSError, RuntimeError) as exc:
+        raise ValueError(f"SPARQL error: {exc}") from exc
+    return {"columns": names, "rows": rows, "count": len(rows), "truncated": more, "limit": limit}
+
+
+def shacl_results() -> dict:
+    """SHACL validation summary written by kelmarsh_kg/validate_shacl.py ({} if not run)."""
+    path = _out("checks", "shacl_report.md")
+    if not path.exists():
+        return {}
+    text = path.read_text(encoding="utf-8")
+    viol = re.search(r"SHACL violations: \*\*(\d+)\*\*", text)
+    triples = re.search(r"([\d,]+) triples", text)
+    extra = re.findall(r"^\| ([^|]+?) \| (\d+) \|$", text, flags=re.M)
+    return {"violations": int(viol.group(1)) if viol else None,
+            "triples": int(triples.group(1).replace(",", "")) if triples else None,
+            "extra_checks": [{"check": c, "problems": int(n)} for c, n in extra]}
 
 
 # ---------------------------------------------------------------- evidence

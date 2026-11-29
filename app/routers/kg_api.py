@@ -1,7 +1,9 @@
-"""JSON API over the Kelmarsh Task 1 knowledge graph (read-only)."""
+"""JSON API over the Kelmarsh Task 1 knowledge graph (read-only). Every data request is
+answered by a SPARQL query over the RDF version of the graph (see app/kelmarsh/store.py)."""
 from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, Field
 
 from app.kelmarsh import store
 
@@ -22,7 +24,7 @@ def _call(fn, *args, **kwargs):
 @router.get("/status")
 def status():
     """Whether the graph is loaded yet (it is loaded in the background at start-up)."""
-    return {"loaded": store.is_loaded(), "kg_dir": str(store.KG_DIR)}
+    return {"loaded": store.is_loaded(), "kg_dir": str(store.KG_DIR), "backend": "SPARQL (Oxigraph, in memory)"}
 
 
 @router.get("/meta")
@@ -74,7 +76,8 @@ def statistics():
 
 @router.get("/checks")
 def checks():
-    return _call(lambda: {"results": store.check_results(), "sample": store.fact_sample()})
+    return _call(lambda: {"results": store.check_results(), "sample": store.fact_sample(),
+                          "shacl": store.shacl_results()})
 
 
 @router.get("/query/q1")
@@ -100,3 +103,14 @@ def query_q3(turbine: int = 6,
 def evidence(file: str, line: int = Query(..., ge=1)):
     """The cited line of a source CSV file, with its header."""
     return _call(store.source_line, file, line)
+
+
+class SparqlRequest(BaseModel):
+    query: str = Field(..., max_length=20000)
+    limit: int = Field(500, ge=1, le=5000)
+
+
+@router.post("/sparql")
+def sparql(req: SparqlRequest):
+    """Run a SELECT query over the graph (standard prefixes are added when the query has none)."""
+    return _call(store.run_sparql, req.query, req.limit)

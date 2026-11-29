@@ -9,6 +9,7 @@
     <button class="kg-tab" data-tab="q1" data-i18n="q.tab1"></button>
     <button class="kg-tab" data-tab="q2" data-i18n="q.tab2"></button>
     <button class="kg-tab" data-tab="q3" data-i18n="q.tab3"></button>
+    <button class="kg-tab" data-tab="sparql" data-i18n="q.tab4"></button>
 </div>
 
 <!-- Q1: turbine, loaded alarm day (suggested list), component (searchable) -->
@@ -50,16 +51,36 @@
     <div id="q3Events" class="kg-clickable"></div>
 </section>
 
+<!-- SPARQL console: any SELECT query over the RDF graph -->
+<section class="kg-panel" data-pane="sparql" hidden>
+    <p class="kg-why" data-i18n="q.why4"></p>
+    <form class="kg-form" id="sparqlForm" autocomplete="off">
+        <label><span data-i18n="q.example"></span><select id="sparqlExample"></select></label>
+        <button class="kg-btn" type="submit" data-i18n="q.run"></button>
+    </form>
+    <textarea id="sparqlText" class="kg-sparql-text" rows="14" spellcheck="false"></textarea>
+    <p class="kg-muted kg-small" data-i18n="q.prefixHint"></p>
+    <p class="kg-note" id="sparqlNote"></p>
+    <div id="sparqlResult"></div>
+</section>
+
 <section class="kg-section kg-panel" id="pathPanel">
     <h3 data-i18n="q.path"></h3>
     <div id="pathDiagram"></div>
 </section>
 
-<section class="kg-section kg-panel">
+<section class="kg-section kg-panel" id="sparqlPanel">
+    <details>
+        <summary><strong data-i18n="q.sparql"></strong> <span class="kg-muted kg-small" id="sparqlFiles"></span></summary>
+        <pre class="kg-sparql-text" id="sparqlShown"></pre>
+    </details>
+</section>
+
+<section class="kg-section kg-panel" id="resultPanel">
     <h3><span data-i18n="q.result"></span> <span class="kg-muted kg-small" id="resultCount"></span></h3>
     <p class="kg-note" id="queryNote"></p>
     <div id="resultExtra"></div>
     <div id="resultTable"></div>
 </section>
 {% endblock %}
-{% block scripts %}<script src="/static/js/page_queries.js?v=2"></script>{% endblock %}
+{% block scripts %}<script src="/static/js/page_queries.js?v=3"></script>{% endblock %}

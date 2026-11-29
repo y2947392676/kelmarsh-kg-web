@@ -130,3 +130,11 @@ code { color: #bae6fd; background: rgba(56, 189, 248, 0.08); padding: 1px 5px; b
 .kg-part-list { display: flex; flex-direction: column; gap: 6px; }
 .kg-part-list div { display: flex; justify-content: space-between; gap: 8px; padding: 7px 10px; background: var(--gp-bg-input); border-radius: var(--gp-radius-sm); font-size: 12.5px; }
 .kg-filter-row { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+
+/* SPARQL text (query page) */
+.kg-sparql-text { display: block; width: 100%; box-sizing: border-box; white-space: pre; overflow-x: auto;
+    font-family: "JetBrains Mono", Consolas, monospace; font-size: 12px; line-height: 1.5;
+    background: var(--gp-bg-input); color: var(--gp-text-primary); border: 1px solid var(--gp-border-default);
+    border-radius: var(--gp-radius-sm); padding: 10px; margin: 8px 0; }
+textarea.kg-sparql-text { resize: vertical; min-height: 220px; }
+#sparqlPanel summary { cursor: pointer; }

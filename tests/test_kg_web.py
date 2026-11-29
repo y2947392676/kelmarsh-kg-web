@@ -119,3 +119,34 @@ def test_lists(client):
     assert len(client.get("/api/kg/events", params={"turbine": 6}).json()) == 236
     days = client.get("/api/kg/alarm-days/6").json()
     assert sum(d["loaded"] for d in days) == 118
+
+
+def test_queries_run_as_sparql(client):
+    """Q1-Q3 are answered by the SPARQL query files of kelmarsh_kg, and the text is returned."""
+    q = client.get("/api/kg/query/q1").json()
+    assert "sosa:observedProperty" in q["sparql"] and q["sparql_files"] == ["rdf/queries/q1.rq"]
+    assert '"component:gearbox"' in q["sparql"]
+    q = client.get("/api/kg/query/q2", params={"code": 1700}).json()
+    assert "(1700)" in q["sparql"] and "No events for: ['Kelmarsh 1']" in q["note"]
+
+
+def test_sparql_console(client):
+    r = client.post("/api/kg/sparql", json={"query": "SELECT (COUNT(?e) AS ?n) WHERE { ?e a km:Event }"})
+    assert r.status_code == 200 and r.json()["rows"] == [{"n": 547}]
+    r = client.post("/api/kg/sparql", json={"query": "SELECT ?s WHERE { ?s a km:Observation }", "limit": 5})
+    assert r.json()["count"] == 5 and r.json()["truncated"]
+
+
+@pytest.mark.parametrize("query", [
+    "INSERT DATA { <urn:a> <urn:b> <urn:c> }",
+    "SELECT * WHERE { SERVICE <http://example.org/sparql> { ?s ?p ?o } }",
+    "SELECT WHERE {",
+])
+def test_sparql_console_refuses_updates_and_bad_queries(client, query):
+    assert client.post("/api/kg/sparql", json={"query": query}).status_code == 400
+
+
+def test_checks_include_shacl(client):
+    sh = client.get("/api/kg/checks").json()["shacl"]
+    assert sh["violations"] == 0 and sh["triples"] == 3001601
+    assert len(sh["extra_checks"]) == 6 and all(c["problems"] == 0 for c in sh["extra_checks"])
