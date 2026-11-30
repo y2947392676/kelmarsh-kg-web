@@ -1,3 +1,4 @@
+# Paths shared by routing and static-file serving / 路由和静态文件服务共用的路径
 from pathlib import Path
 
 

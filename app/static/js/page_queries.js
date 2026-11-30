@@ -1,3 +1,15 @@
+/* Query page: the three planned questions Q1-Q3 and a read-only SPARQL console.
+   查询页：三个计划问题 Q1-Q3，以及只读的 SPARQL 控制台。
+
+   Each form only collects parameters; the server runs the course project's own .rq file
+   (GET /api/kg/query/q1|q2|q3) and returns rows, an explanatory note, the graph path and the exact
+   SPARQL text. The page draws the path, the result table (each row with a source button) and, for
+   Q1/Q3, small time charts. The inputs are checked here first (loaded day, known component or
+   code) so the user gets a precise message instead of an empty table.
+   每个表单只负责收集参数；服务器运行课程项目自己的 .rq 文件（GET /api/kg/query/q1|q2|q3），
+   返回结果行、说明、图路径和实际执行的 SPARQL 文本。页面绘制路径示意、结果表（每行带来源按钮），
+   Q1/Q3 还有小型时间图。输入先在这里检查（日期是否已载入、部件或代码是否存在），用户得到的是
+   准确的提示，而不是一张空表。 */
 (async () => {
     const { api, fmt, esc, sourceButton, table, pathDiagram, T, timeCharts } = window.kg;
     const L = window.kgI18n;
@@ -14,7 +26,7 @@
     const form = (q) => document.querySelector(`form[data-query="${q}"]`);
     const field = (q, name) => form(q).elements[name];
 
-    /* ---------- turbine selects: from the graph */
+    /* ---------- turbine selects: from the graph / 从图谱填充风机选择器。 */
     document.querySelectorAll(".kg-turbine-select").forEach((sel) => {
         sel.innerHTML = meta.turbines.map((t) => `<option value="${t.number}">${esc(t.name)}</option>`).join("");
     });
@@ -25,7 +37,7 @@
     field("q3", "turbine").value = D.q3.turbine ?? meta.turbines[0]?.number;
     let q3Event = D.q3.event_id ? { turbine: D.q3.turbine, start: D.q3.event_start, event_id: D.q3.event_id } : null;
 
-    /* ---------- Q1: loaded alarm days of the turbine, searchable components */
+    /* ---------- Q1: loaded alarm days of the turbine, searchable components / Q1 提供已加载的风机告警日和可搜索的部件。 */
     async function loadedDays(n) {
         if (!dayCache[n]) dayCache[n] = (await api(`alarm-days/${n}`)).filter((d) => d.loaded);
         return dayCache[n];
@@ -45,6 +57,10 @@
             return `<option value="${esc(short)}">${esc(L.label(c.id))} · ${c.signals.map((s) => s.name).join(", ")}</option>`;
         }).join("");
     }
+    /* resolveComponent: accepts the id ("gearbox"), the translated label or a signal name and
+       returns the component id, or null (then run() shows "component not found").
+       resolveComponent：接受部件 ID（"gearbox"）、译名或信号名，返回部件 ID；找不到返回 null
+       （run() 随后提示“找不到该部件”）。 */
     function resolveComponent(text) {
         const q = text.trim().toLowerCase();
         const hit = components.find((c) => c.id.split(":")[1] === q)
@@ -54,11 +70,14 @@
     }
     field("q1", "turbine").addEventListener("change", fillQ1Days);
 
-    /* ---------- Q2: codes searchable by number or message */
+    /* ---------- Q2: codes searchable by number or message / Q2 可按代码数字或说明搜索。 */
     function fillQ2Codes() {
         document.getElementById("q2Codes").innerHTML = codes.map((c) =>
             `<option value="${c.code}">${esc(c.message)} · ${c.total} × (${Object.entries(c.by_turbine).map(([t, k]) => `${t}: ${k}`).join(", ")})</option>`).join("");
     }
+    /* resolveCode: a number is used as is; a text is searched in the messages and the first hit
+       is used, with a note saying how many codes matched.
+       resolveCode：数字直接使用；文字则在消息中搜索并取第一个匹配，同时说明共匹配到几个代码。 */
     function resolveCode(text) {
         const q = text.trim();
         if (/^\d+$/.test(q)) return { code: Number(q) };
@@ -66,7 +85,10 @@
         return hits.length ? { code: hits[0].code, note: tf("q.codeResolved", { q, c: hits[0].code, m: hits[0].message, k: hits.length }) } : null;
     }
 
-    /* ---------- Q3: searchable list of the turbine's alarms */
+    /* ---------- Q3: searchable list of the turbine's alarms / Q3 提供可搜索的风机告警列表。 */
+    /* The Q3 list shows the alarms of one turbine that start in the scope year; clicking a row
+       stores its event_id, so alarms in the same second are told apart.
+       Q3 列表显示一台风机在范围年份内开始的告警；点击某行会保存它的 event_id，同一秒的告警因此可以区分。 */
     async function turbineEvents(n) {
         if (!eventCache[n]) eventCache[n] = (await api("events", { turbine: n })).filter((e) => e.starts_in_scope !== false);
         return eventCache[n];
@@ -96,7 +118,7 @@
     field("q3", "search").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(renderQ3Events, 150); });
     field("q3", "turbine").addEventListener("change", () => { field("q3", "search").value = ""; renderQ3Events(); });
 
-    /* ---------- tabs and running */
+    /* ---------- tabs and running / 标签页和查询执行 */
     function showTab(name, autoRun = true) {
         document.querySelectorAll("[data-tab]").forEach((b) => b.classList.toggle("is-active", b.dataset.tab === name));
         document.querySelectorAll("[data-pane]").forEach((p) => { p.hidden = p.dataset.pane !== name; });
@@ -107,7 +129,12 @@
         if (autoRun) run(name);
     }
 
-    /* ---------- SPARQL console */
+    /* ---------- SPARQL console / SPARQL 控制台 */
+    /* Ready-made SELECT examples; each one shows a part of the model (codes, the reified
+       MEASURES_ON with its justification, provenance of one fact, an aggregate over observations).
+       The server adds the standard prefixes, refuses updates and SERVICE, and caps the rows.
+       现成的 SELECT 示例，每个展示模型的一部分（代码、带理由的实体化 MEASURES_ON、单条事实的来源、
+       对观测的聚合）。服务器会补上标准前缀、拒绝更新和 SERVICE，并限制返回行数。 */
     const EXAMPLES = [
         { label: "Alarm codes and how often they occur", query:
 `SELECT ?code ?message (COUNT(?e) AS ?events)
@@ -176,6 +203,11 @@ ORDER BY ?month ?turbine` },
     document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
     document.querySelectorAll("form[data-query]").forEach((f) => f.addEventListener("submit", (e) => { e.preventDefault(); run(f.dataset.query); }));
 
+    /* run(q): validate the form, call the API, then render(). For Q1 a day that is not loaded is
+       refused here with "not loaded" (the graph has no SCADA for it by design), which is a
+       different answer from "values missing". For Q3 the event_id is always sent.
+       run(q)：校验表单、调用 API，然后 render()。Q1 中未载入的日期在这里就被拒绝并提示“未载入”
+       （按设计图里没有这一天的 SCADA），这与“数值缺失”是不同的答案。Q3 总是发送 event_id。 */
     async function run(name) {
         const note = document.getElementById("queryNote");
         let params, hint = "";
@@ -199,7 +231,7 @@ ORDER BY ?month ?turbine` },
             params = { event_id: q3Event.event_id, turbine: q3Event.turbine, event_start: q3Event.start,
                 before_min: field("q3", "before_min").value, after_min: field("q3", "after_min").value };
         }
-        /* clear the previous answer first, so that a slow or failed query never leaves it on screen */
+        /* clear the previous answer first, so that a slow or failed query never leaves it on screen / 先清除上一份结果，以免查询缓慢或失败时残留旧答案。 */
         current = null;
         note.textContent = "…";
         ["resultTable", "resultExtra", "pathDiagram"].forEach((id) => { document.getElementById(id).innerHTML = ""; });
@@ -215,7 +247,7 @@ ORDER BY ?month ?turbine` },
         render();
     }
 
-    /* Q2 result row -> open that alarm in Q3 */
+    /* Q2 result row -> open that alarm in Q3 / 从 Q2 的结果行打开对应的 Q3 告警。 */
     function openInQ3(row) {
         const n = Number(row.turbine.split(" ").pop());
         field("q3", "turbine").value = n;
@@ -224,7 +256,7 @@ ORDER BY ?month ?turbine` },
         showTab("q3");
     }
 
-    /* ---------- rendering of results */
+    /* ---------- rendering of results / 渲染查询结果 */
     const statusPill = (s) => `<span class="kg-status ${esc(s)}">${esc(s)}</span>`;
     const obsId = (turbine, time, signalName) =>
         `obs:${turbine.replace(" ", "_")}:${time.replace(" ", "T")}:${(sigByName[signalName]?.id || "").replace("signal:", "")}`;
@@ -233,6 +265,13 @@ ORDER BY ?month ?turbine` },
         timeCharts(el, rows, series.map((s) => ({ ...s, title: L.label(s.label) })), alarm, { height: 170 });
     }
 
+    /* render(): one branch per query. Each draws the path diagram in the stored edge direction
+       (arrows show how the relationships are stored, the "start" mark shows where the query
+       begins), then the result. Source buttons cite the exact columns of the fact (the signal's
+       SCADA column for Q1, the alarm fields for Q2, all shown signals for Q3).
+       render()：每个查询一个分支。先按存储的边方向绘制路径示意（箭头表示关系的存储方向，“起点”标记
+       查询从哪里开始），再显示结果。来源按钮引用事实所在的具体列（Q1 为该信号的 SCADA 列，Q2 为告警字段，
+       Q3 为显示的全部信号）。 */
     function render() {
         if (!current) return;
         const r = current;

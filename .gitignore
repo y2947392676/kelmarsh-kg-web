@@ -1,21 +1,26 @@
 # Python runtime artifacts
+# Python 运行生成的缓存和文件。
 __pycache__/
 *.py[cod]
 *$py.class
 
 # Local environments
+# 本地环境。
 .venv/
 .venv*/
 .runtime/
 
 # Node dependencies
+# Node 依赖。
 node_modules/
 
 # PyInstaller output
+# PyInstaller 输出。
 build/
 dist/
 
 # Runtime files
+# 运行时文件。
 .env
 startup_log.txt
 *.log
@@ -25,16 +30,20 @@ startup_log.txt
 app/data/wind_farm.db
 
 # Generated local verification artifacts
+# 本地生成的验证产物。
 .codex_screenshots/
 output/
 test-results/
 
 # Local IDE state
+# 本地 IDE 状态。
 .idea/
 
 # Temporary backup files
+# 临时备份文件。
 *.bak
 *.before_restore_original_model
 
 # browser automation cache
+# 浏览器自动化缓存。
 .playwright-cli/

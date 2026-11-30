@@ -1,6 +1,13 @@
 /* Interface language (zh / en). Only elements marked with data-i18n are translated;
    data values from the graph are never changed. Uses the same storage key as the
-   original framework ("wf_language"). */
+   original framework ("wf_language").
+   中文或英文界面。仅翻译带 data-i18n 的文字，保留图谱数据原值，并沿用 wf_language 存储键。
+
+   Why data values are never translated: alarm messages, signal names and CSV cells are evidence;
+   showing them as in the source file lets the reader compare them with the CSV directly. Labels
+   such as "Gear oil temperature · 齿轮油温度" add a translation next to the original, never instead.
+   为什么不翻译数据值：告警消息、信号名和 CSV 单元格都是证据，按原文显示，读者才能直接与 CSV 对照。
+   像 "Gear oil temperature · 齿轮油温度" 这样的标签是在原文旁加译名，而不是替换原文。 */
 (() => {
     const KEY = "wf_language";
     const M = {
@@ -20,7 +27,7 @@
             "evidence.cited": "被引用的字段", "evidence.all": "这一行的全部字段", "evidence.raw": "原始文本（前 400 个字符）",
             "evidence.column": "列", "evidence.name": "列名", "evidence.value": "值",
             "evidence.hint": "可以用 Excel 打开该文件，在名称框输入单元格地址核对。", "evidence.missing": "这台电脑上没有原始数据文件，无法显示原文这一行。图谱事实本身不受影响；下载原始数据后即可查看。",
-            /* overview */
+            /* overview / 概览 */
             "ov.eyebrow": "Task 1 · 由结构化记录构建的初始知识图谱",
             "ov.title": "以报警为中心的 Kelmarsh 风电场知识图谱",
             "ov.lead": "风机的 Stop/Warning 报警、报警代码和所选 SCADA 信号的 10 分钟数值。每个节点和每条边都记录了它来自哪个文件的哪一行。", "ov.scope": "当前图谱范围",
@@ -36,7 +43,7 @@
             "ov.q3": "Q3. Kelmarsh 6 在 2021-02-05 08:33:07 报警前后，传感器记录了什么？",
             "ov.data": "数据来源", "ov.dataText": "Kelmarsh wind farm data v4（Plumley & Takeuchi, Zenodo, DOI 10.5281/zenodo.16807551, CC BY 4.0）。",
             "ov.built": "图谱构建时间",
-            /* turbine */
+            /* turbine / 风机 */
             "tb.eyebrow": "风机详情", "tb.view3d": "3D 模型：点部件，查看它的真实信号",
             "tb.part": "所选部件", "tb.pickPart": "在 3D 模型上点一个部件（齿轮箱、发电机、转子、主轴……）",
             "tb.noSignal": "这个部件在所选的 13 个信号中没有对应信号。", "tb.signals": "对应的信号",
@@ -44,14 +51,14 @@
             "tb.window": "报警前后的信号（前 60 分钟，后 30 分钟）", "tb.pickEvent": "在左侧列表中点一个报警事件",
             "tb.notLoaded": "未加载", "tb.start": "开始", "tb.status": "状态", "tb.code": "代码", "tb.message": "描述",
             "tb.timeAssoc": "这只是时间上的关联，不表示原因。",
-            /* structure */
+            /* structure / 图谱结构 */
             "st.eyebrow": "图谱结构", "st.title": "图谱里存了什么、怎么连起来",
             "st.schema": "结构：6 类节点、5 种关系（括号内为数量）",
             "st.compSig": "部件与信号（MEASURES_ON，来自手工对应表）",
             "st.ids": "稳定标识符", "st.type": "节点类型", "st.idFrom": "标识符由什么构成", "st.example": "示例", "st.count": "数量",
             "st.manualNote": "虚线 = 手工对应表（evidence=manual）。风速和功率没有对应部件。",
             "st.components": "部件", "st.justification": "依据",
-            /* queries */
+            /* queries / 查询 */
             "q.eyebrow": "查询", "q.title": "回答计划中的三个问题",
             "q.tab1": "Q1 齿轮箱测量值", "q.tab2": "Q2 报警代码", "q.tab3": "Q3 报警前后的信号",
             "q.turbine": "风机", "q.day": "日期", "q.component": "部件", "q.code": "报警代码",
@@ -73,12 +80,12 @@
             "q.codeResolved": "按“{q}”找到代码 {c}：{m}（共 {k} 个匹配，取第一个）。", "q.codeNotFound": "没有找到与“{q}”匹配的报警代码。",
             "q.compNotFound": "没有找到部件“{q}”。", "q.selectedEvent": "已选报警", "q.pickEvent": "在下面的列表中点一个报警事件。",
             "q.matches": "匹配的报警", "q.openQ3": "点一行，在 Q3 中查看它前后的信号",
-            /* statistics */
+            /* statistics / 统计 */
             "sa.eyebrow": "统计", "sa.title": "报警和测量值的分布",
             "sa.byMonth": "每月报警事件数", "sa.topCodes": "最常见的 15 个报警代码",
             "sa.signals": "各信号的测量值和缺失值", "sa.observations": "测量值", "sa.missing": "缺失（NaN，未建节点）",
             "sa.outOfScope": "未导入的记录（超出范围，只计数）", "sa.reason": "原因",
-            /* checks */
+            /* checks / 检查 */
             "ck.eyebrow": "数据检查", "ck.title": "图谱是否一致、事实是否与原文相符",
             "ck.shacl": "RDF 版本的 SHACL 校验", "ck.shaclText": "用 W3C SHACL 约束（rdf/shapes.ttl）校验整张 RDF 图：必填属性、数据类型、关系两端的类型、每个节点恰好一个来源行。另有 SHACL Core 表达不了的检查，用 SPARQL 完成。",
             "ck.shaclTriples": "校验的三元组", "ck.shaclViolations": "SHACL 违规", "ck.shaclMissing": "还没有运行 validate_shacl.py。",
@@ -178,7 +185,7 @@
         }
     };
 
-    /* Chinese labels shown next to the original (English) names from the data */
+    /* Chinese labels shown next to the original (English) names from the data / 在数据的原始英文名旁显示中文标签。 */
     const LABEL_ZH = {
         "Wind speed": "风速", "Power": "功率", "Rotor speed": "转子转速", "Generator RPM": "发电机转速",
         "Gearbox speed": "齿轮箱转速", "Gear oil temperature": "齿轮油温度", "Gear oil inlet temperature": "齿轮油入口温度",
@@ -195,7 +202,7 @@
         try { return localStorage.getItem(KEY) === "en" ? "en" : "zh"; } catch (e) { return "zh"; }
     };
     const t = (key) => M[lang()][key] ?? M.zh[key] ?? key;
-    /* original name plus Chinese label in zh mode, e.g. "Gearbox speed · 齿轮箱转速" */
+    /* original name plus Chinese label in zh mode, e.g. "Gearbox speed · 齿轮箱转速" / 中文模式显示原名和对应中文标签，例如齿轮箱转速。 */
     const label = (name) => (lang() === "zh" && LABEL_ZH[name] ? `${name} · ${LABEL_ZH[name]}` : name);
     const zhOnly = (name) => (lang() === "zh" && LABEL_ZH[name] ? LABEL_ZH[name] : name);
 
@@ -211,7 +218,7 @@
         listeners.forEach((fn) => fn(l));
     }
     function set(l) {
-        try { localStorage.setItem(KEY, l); } catch (e) { /* storage blocked */ }
+        try { localStorage.setItem(KEY, l); } catch (e) { /* storage blocked / 浏览器阻止访问存储时继续运行。 */ }
         apply();
     }
     document.addEventListener("click", (ev) => {

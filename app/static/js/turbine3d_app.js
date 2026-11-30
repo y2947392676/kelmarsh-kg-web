@@ -53,12 +53,13 @@ const FAULT_TO_PARTS = {
 };
 
 // Refined industrial PBR palette
+// 工业部件的 PBR 材质配色。
 const PART_COLOR_MAP = {
     rotor: 0xcfd8dc,
     pitch: 0xd7ccc8,
     shaft: 0xb0bec5,
-    gearbox: 0xd1b373,     // Metallic warm bronze/brass for gearbox
-    generator: 0x90a4ae,   // Metallic steel blue for generator
+    gearbox: 0xd1b373,     // Metallic warm bronze/brass for gearbox / 齿轮箱使用暖色青铜或黄铜材质。
+    generator: 0x90a4ae,   // Metallic steel blue for generator / 发电机使用钢蓝色金属材质。
     oilcool: 0xb0bec5,
     yaw: 0x78909c,
     fancool: 0xb0bec5,
@@ -266,12 +267,14 @@ export function initTurbine3D(containerInput, turbineData = {}) {
         }
 
         // Build Nacelle (close-up 3/4) and Whole Turbine views
+        // 建立机舱的四分之三近景和整机视图。
         state.nacelleView = getNacelleView(equipmentModel, camera);
         state.wholeView = getWholeView(rootGroup, camera);
         state.defaultView = state.nacelleView;
 
         // Default view: Nacelle close-up with unobstructed solid machinery!
         // Hide wireframe cage in nacelle view to eliminate clutter:
+        // 默认显示机舱实体近景，隐藏线框以免遮挡机械部件。
         skeletonModel.visible = false;
         applyView(camera, controls, state.nacelleView);
 
@@ -282,6 +285,7 @@ export function initTurbine3D(containerInput, turbineData = {}) {
         buildExplodeLayout(state, equipmentModel, container);
 
         // Bind UI toolbar actions
+        // 绑定工具栏操作。
         ui.faultFocusBtn.addEventListener("click", () => {
             selectFaultPart(state, ui);
             focusFaultPart(camera, controls, state);
@@ -302,6 +306,7 @@ export function initTurbine3D(containerInput, turbineData = {}) {
         bindClickFocus(renderer.domElement, camera, controls, state, ui);
 
         // Highlight fault part immediately on load
+        // 加载后立即突出显示故障部件。
         if (state.faultMeshes.length > 0) {
             selectFaultPart(state, ui);
         }
@@ -419,6 +424,7 @@ function markFaultMesh(mesh) {
     mesh.userData.isFault = true;
 
     // Subdued, professional fault highlight
+    // 故障高亮采用较低亮度。
     mesh.material.color.set(0xef4444);
     mesh.material.emissive.set(0x991b1b);
     mesh.material.emissiveIntensity = 1.25;
@@ -517,6 +523,7 @@ function addStage(scene) {
 
 // --------------------------------------------------------------------------
 // View Calculations: Nacelle 3/4 Isometric vs Whole Turbine
+// 计算机舱四分之三视角和整机视角。
 // --------------------------------------------------------------------------
 function getNacelleView(equipmentModel, camera) {
     equipmentModel.updateWorldMatrix(true, true);
@@ -542,6 +549,7 @@ function getNacelleView(equipmentModel, camera) {
     const distance = Math.max(fitDist * 1.15, 0.85);
 
     // 3/4 isometric perspective focusing directly on nacelle drivetrain machinery
+    // 将四分之三视角对准机舱内的传动部件。
     const offset = new THREE.Vector3(1.1, 0.42, 0.95).normalize().multiplyScalar(distance);
 
     return {
@@ -625,6 +633,7 @@ function tweenToView(camera, controls, state, view, duration = 650) {
 
 // --------------------------------------------------------------------------
 // Exploded View Layout: Axial drive-line displacement with labels
+// 沿传动轴展开零件，并为各零件添加标签。
 // --------------------------------------------------------------------------
 function buildExplodeLayout(state, equipmentModel, container) {
     const worldBox = new THREE.Box3().setFromObject(equipmentModel);
@@ -635,16 +644,17 @@ function buildExplodeLayout(state, equipmentModel, container) {
     // Tight axial displacement along drivetrain drive axis (Z in local GLTF space)
     // Scaled to local units (divide by MODEL_SCALE 0.0003)
     // 100 units in local = 0.03m in world
+    // 沿模型的本地 Z 轴移动，世界距离除以 MODEL_SCALE 后得到本地距离。
     const layoutOffsets = {
-        rotor:    new THREE.Vector3(0, 0, 520),    // +0.156m along drive axis to front
-        pitch:    new THREE.Vector3(0, 0, 420),    // +0.126m forward
-        shaft:    new THREE.Vector3(0, 0, 260),    // +0.078m forward
-        gearbox:  new THREE.Vector3(0, 0, 0),      // Remains centered
-        generator:new THREE.Vector3(0, 0, -320),   // -0.096m rearward along drive line
-        control:  new THREE.Vector3(120, 0, -420), // -0.126m rearward & slight lateral
-        oilcool:  new THREE.Vector3(0, 320, 0),    // +0.096m upward
-        fancool:  new THREE.Vector3(0, 320, -120), // +0.096m upward & rearward
-        yaw:      new THREE.Vector3(0, -300, 0),   // -0.090m downward
+        rotor:    new THREE.Vector3(0, 0, 520),    // +0.156m along drive axis to front / 沿传动轴向前移动 0.156 米。
+        pitch:    new THREE.Vector3(0, 0, 420),    // +0.126m forward / 向前移动 0.126 米。
+        shaft:    new THREE.Vector3(0, 0, 260),    // +0.078m forward / 向前移动 0.078 米。
+        gearbox:  new THREE.Vector3(0, 0, 0),      // Remains centered / 保持在中心。
+        generator:new THREE.Vector3(0, 0, -320),   // -0.096m rearward along drive line / 沿传动轴向后移动 0.096 米。
+        control:  new THREE.Vector3(120, 0, -420), // -0.126m rearward & slight lateral / 向后移动 0.126 米，并略向侧面移动。
+        oilcool:  new THREE.Vector3(0, 320, 0),    // +0.096m upward / 向上移动 0.096 米。
+        fancool:  new THREE.Vector3(0, 320, -120), // +0.096m upward & rearward / 向上移动 0.096 米，同时向后移动。
+        yaw:      new THREE.Vector3(0, -300, 0),   // -0.090m downward / 向下移动 0.090 米。
         unknown:  new THREE.Vector3(0, 0, 0)
     };
 
@@ -655,6 +665,7 @@ function buildExplodeLayout(state, equipmentModel, container) {
     });
 
     // Create 3D exploded camera view tightly framing the expanded machinery
+    // 为爆炸视图设置摄像机，使展开的部件贴合画面。
     const fov = THREE.MathUtils.degToRad(cameraFov || 38);
     const distance = 1.15;
     const offset = new THREE.Vector3(1.15, 0.55, 0.95).normalize().multiplyScalar(distance);
@@ -869,6 +880,7 @@ function selectFaultPart(state, ui) {
 
 function focusFaultPart(camera, controls, state) {
     // Hide skeleton wireframe during close-up fault inspection
+    // 近距离查看故障时隐藏骨架线框。
     if (state.skeletonModel) {
         state.skeletonModel.visible = false;
     }
@@ -896,6 +908,7 @@ function focusMeshes(camera, controls, state, meshes, multiplier = 1.95) {
     const distance = Math.max(fitDist * multiplier, 0.48);
 
     // 3/4 isometric perspective retaining adjacent shaft & generator context without edge clipping
+    // 四分之三视角保留相邻的传动轴和发电机，避免边缘裁切。
     const offset = new THREE.Vector3(1.15, 0.40, 0.95).normalize().multiplyScalar(distance);
 
     const view = {
@@ -979,6 +992,7 @@ function resetView(camera, controls, state, ui) {
     }
 
     // Re-highlight fault mesh if any
+    // 如有故障部件则重新应用高亮。
     if (state.faultMeshes.length > 0) {
         selectFaultPart(state, ui);
     }
@@ -1011,6 +1025,7 @@ function startRenderLoop(renderer, scene, camera, controls, state, container) {
         });
 
         // Subdued breathing pulse for fault mesh
+        // 对故障部件使用低幅度的亮度脉冲。
         state.faultMeshes.forEach((mesh) => {
             if (mesh === state.selectedMesh) return;
             if (!mesh.material || !mesh.material.emissive) return;
@@ -1034,6 +1049,7 @@ function startRenderLoop(renderer, scene, camera, controls, state, container) {
         renderer.render(scene, camera);
 
         // Update 3D part tag overlay positions
+        // 更新三维部件标签在屏幕上的位置。
         updatePartTags(state, camera, container);
     }
 

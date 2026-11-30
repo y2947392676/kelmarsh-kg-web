@@ -4,7 +4,7 @@
     const { results: r, sample, shacl } = await api("checks");
     const pill = (ok, text) => `<span class="kg-status ${ok ? "ok" : "wrong"}">${esc(text)}</span>`;
 
-    /* the column names the sample sheet cites, e.g. "column 1 (Date and time) | column 213 (Rotor speed (RPM))" */
+    /* the column names the sample sheet cites, e.g. "column 1 (Date and time) | column 213 (Rotor speed (RPM))" / 样本表引用的列名，例如时间列和转子转速列。 */
     const citedNames = (where) => (where || "").split(" | ").map((p) => p.trim().replace(/^column \d+ \(/, "").replace(/\)$/, ""));
 
     function render() {

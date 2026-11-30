@@ -47,7 +47,7 @@
         {% block content %}{% endblock %}
     </main>
 
-    <!-- evidence drawer: the cited line of the original CSV file -->
+    <!-- evidence drawer: the cited line of the original CSV file / 证据抽屉展示引用的 CSV 原始行。 -->
     <div class="gp-alarm-drawer-overlay kg-drawer-overlay" id="evidenceOverlay"></div>
     <aside class="gp-alarm-drawer kg-drawer" id="evidenceDrawer" aria-hidden="true">
         <div class="gp-alarm-drawer-header">
@@ -60,6 +60,11 @@
         <div class="kg-drawer-body" id="evidenceBody"></div>
     </aside>
 
+    {# Script order matters: ECharts, then the translations (kgI18n), then the shared helpers
+       (window.kg), then the page script from the child template. The ?v= numbers force browsers to
+       load a changed file instead of a cached one.
+       脚本顺序很重要：先 ECharts，再翻译（kgI18n），再公共工具（window.kg），最后是子模板中的页面脚本。
+       ?v= 版本号让浏览器在文件更新后重新下载，而不是使用缓存。 #}
     <script src="/static/vendor/echarts/echarts.min.js"></script>
     <script src="/static/js/kg_i18n.js?v=3"></script>
     <script src="/static/js/kg_app.js?v=3"></script>

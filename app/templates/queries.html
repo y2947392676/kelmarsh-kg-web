@@ -1,4 +1,9 @@
 {% extends "base.html" %}
+{# Query page. data-tab / data-pane pair the tabs with their panels; data-query="q1|q2|q3" tells
+   page_queries.js which API query a form runs. The path, SPARQL and result panels below are shared
+   by the three questions.
+   查询页。data-tab / data-pane 把标签页和面板配对；data-query="q1|q2|q3" 告诉 page_queries.js
+   该表单运行哪个 API 查询。下面的路径、SPARQL 和结果面板由三个问题共用。 #}
 {% block content %}
 <section class="kg-hero">
     <p class="kg-eyebrow" data-i18n="q.eyebrow"></p>
@@ -12,7 +17,7 @@
     <button class="kg-tab" data-tab="sparql" data-i18n="q.tab4"></button>
 </div>
 
-<!-- Q1: turbine, loaded alarm day (suggested list), component (searchable) -->
+<!-- Q1: turbine, loaded alarm day (suggested list), component (searchable) / Q1 选择风机、已加载的告警日和可搜索的部件。 -->
 <section class="kg-panel" data-pane="q1" hidden>
     <p class="kg-why" data-i18n="q.why1"></p>
     <form class="kg-form" data-query="q1" autocomplete="off">
@@ -26,7 +31,7 @@
     <p class="kg-muted kg-small" id="q1Hint"></p>
 </section>
 
-<!-- Q2: alarm code, searchable by number or message -->
+<!-- Q2: alarm code, searchable by number or message / Q2 可按告警代码数字或说明搜索。 -->
 <section class="kg-panel" data-pane="q2" hidden>
     <p class="kg-why" data-i18n="q.why2"></p>
     <form class="kg-form" data-query="q2" autocomplete="off">
@@ -37,7 +42,7 @@
     <p class="kg-muted kg-small" id="q2Hint"></p>
 </section>
 
-<!-- Q3: pick an alarm from a searchable list instead of typing its exact time -->
+<!-- Q3: pick an alarm from a searchable list instead of typing its exact time / Q3 从可搜索列表选择告警，无需输入精确时间。 -->
 <section class="kg-panel" data-pane="q3" hidden>
     <p class="kg-why" data-i18n="q.why3"></p>
     <form class="kg-form" data-query="q3" autocomplete="off">
@@ -51,7 +56,7 @@
     <div id="q3Events" class="kg-clickable"></div>
 </section>
 
-<!-- SPARQL console: any SELECT query over the RDF graph -->
+<!-- SPARQL console: any SELECT query over the RDF graph / SPARQL 控制台支持对 RDF 图执行 SELECT 查询。 -->
 <section class="kg-panel" data-pane="sparql" hidden>
     <p class="kg-why" data-i18n="q.why4"></p>
     <form class="kg-form" id="sparqlForm" autocomplete="off">

@@ -1,5 +1,8 @@
 """Web front end of the Kelmarsh Task 1 graph: pages load and the API returns the
-numbers of the Task 1 report (output of the kelmarsh_kg project)."""
+numbers of the Task 1 report (output of the kelmarsh_kg project).
+
+核对页面可加载且 API 返回课程项目 Task 1 报告中的数值。
+"""
 import pytest
 from fastapi.testclient import TestClient
 
@@ -22,17 +25,21 @@ def test_pages_load(client, path):
     assert "Kelmarsh" in r.text
 
 
+# A turbine that is not in the built graph has no page (404), not an empty one.
+# 不在已构建图谱中的风机没有页面（返回 404），而不是显示空页面。
 def test_unknown_turbine_page(client):
     assert client.get("/turbine/3").status_code == 404
 
 
 def test_navigation_lists_the_built_turbines(client):
-    """Turbines in the navigation come from the built graph, not from the code."""
+    """Turbines in the navigation come from the built graph, not from the code. / 导航中的风机列表来自已构建的图谱。"""
     assert store.scope_turbines() == [1, 6]
     html = client.get("/").text
     assert 'href="/turbine/1"' in html and 'href="/turbine/6"' in html
 
 
+# Turbines, years, loaded days and query defaults are read from the graph (report example L842 by default).
+# 风机、年份、已载入日期和查询默认值都从图谱读取（默认是报告示例 L842）。
 def test_meta_comes_from_the_graph(client):
     m = client.get("/api/kg/meta").json()
     assert [t["number"] for t in m["turbines"]] == [1, 6]
@@ -44,11 +51,15 @@ def test_meta_comes_from_the_graph(client):
                                    "event_id": "event:Kelmarsh_6:L842"}
 
 
+# The monthly chart counts only alarms that start in the scope year (547 - 2: the two that started in 2020 are left out).
+# 月度图只统计在范围年份内开始的告警（547 - 2：两条 2020 年开始的告警不计入）。
 def test_monthly_statistics_use_events_in_scope(client):
     months = client.get("/api/kg/statistics").json()["events_by_month"]
     assert sum(m.get("Kelmarsh 1", 0) + m.get("Kelmarsh 6", 0) for m in months) == 547 - 2
 
 
+# The overview numbers equal the report: node and edge counts, Stop/Warning and alarm days per turbine, 0 integrity problems, 50/50 automatic matches.
+# 概况数字与报告一致：节点数和边数、各风机的 Stop/Warning 数和告警日数、0 个完整性问题、50/50 自动匹配。
 def test_overview_matches_report(client):
     o = client.get("/api/kg/overview").json()
     assert (o["nodes"], o["edges"]) == (414506, 828863)
@@ -59,6 +70,8 @@ def test_overview_matches_report(client):
     assert c["cardinality_ok"] and c["auto_match"] == 50
 
 
+# Q1 report example: 576 gearbox values of Kelmarsh 6 on 2021-02-05 (4 signals x 144), SCADA lines 5051-5194.
+# Q1 报告示例：Kelmarsh 6 在 2021-02-05 的 576 个齿轮箱数值（4 个信号 × 144），SCADA 第 5051-5194 行。
 def test_q1_gearbox(client):
     q = client.get("/api/kg/query/q1").json()
     assert q["count"] == 576
@@ -66,11 +79,15 @@ def test_q1_gearbox(client):
     assert (min(lines), max(lines)) == (5051, 5194)
 
 
+# A day that is not an alarm day is answered as 'not loaded', never as missing values.
+# 非告警日的回答是“未载入”，绝不说成数值缺失。
 def test_q1_day_not_loaded(client):
     q = client.get("/api/kg/query/q1", params={"day": "2021-02-06"}).json()
     assert q["count"] == 0 and "not loaded" in q["note"]
 
 
+# Q2 report codes: 1050 = 10 events, all Kelmarsh 6 (Status lines 842 ... 873); 1700 = lines 593, 1661, 13351.
+# Q2 报告代码：1050 共 10 条，全部在 Kelmarsh 6（Status 第 842 至 873 行）；1700 为第 593、1661、13351 行。
 def test_q2_code_1050_and_1700(client):
     q = client.get("/api/kg/query/q2").json()
     assert q["count"] == 10
@@ -79,6 +96,8 @@ def test_q2_code_1050_and_1700(client):
     assert [r["source_line"] for r in client.get("/api/kg/query/q2", params={"code": 1700}).json()["rows"]] == [593, 1661, 13351]
 
 
+# Q3 window of L842: 9 ten-minute stamps x 13 signals; SCADA line 5102 has drive train acceleration 6.24 mm/ss (proposal fact).
+# L842 的 Q3 时间窗：9 个 10 分钟时刻 × 13 个信号；SCADA 第 5102 行的传动链加速度为 6.24 mm/ss（提案中的事实）。
 def test_q3_window(client):
     q = client.get("/api/kg/query/q3").json()
     assert q["count"] == 9 and len(q["columns"]) == 2 + 13
@@ -91,6 +110,8 @@ def _raw_data_present() -> bool:
     return any(kg_common.DATA_DIR.glob("Status_Kelmarsh_6_*.csv")) if kg_common.DATA_DIR.exists() else False
 
 
+# Without the raw CSV files the evidence request explains how to download them (no crash).
+# 没有原始 CSV 时，原文请求会说明如何下载（不会崩溃）。
 def test_evidence_without_raw_data_explains(client):
     if _raw_data_present():
         pytest.skip("raw data present")
@@ -98,6 +119,8 @@ def test_evidence_without_raw_data_explains(client):
     assert r.status_code == 404 and "zenodo" in r.json()["detail"]
 
 
+# With the raw data, Status line 842 is returned with its header and the cited values.
+# 有原始数据时，返回 Status 第 842 行及其表头和所引用的值。
 def test_evidence_reads_the_cited_line(client):
     if not _raw_data_present():
         pytest.skip("raw Kelmarsh files not downloaded")
@@ -107,11 +130,15 @@ def test_evidence_reads_the_cited_line(client):
     assert (fields["Status"], fields["Code"], fields["Message"]) == ("Warning", "1050", "Drivetrain oscillations")
 
 
+# Only Kelmarsh source files can be opened: other names and '../' paths are refused (400 or 404).
+# 只能打开 Kelmarsh 源文件：其他文件名和 '../' 路径都会被拒绝（400 或 404）。
 @pytest.mark.parametrize("name", ["../../main.py", "main.py", "Status_Kelmarsh_6_x/../../secret.csv"])
 def test_evidence_refuses_other_files(client, name):
     assert client.get("/api/kg/evidence", params={"file": name, "line": 1}).status_code in (400, 404)
 
 
+# List endpoints return the report sizes: 58 codes, 13 signals, 7 components with 11 links, 236 Kelmarsh 6 events, 118 loaded days.
+# 列表接口返回报告中的数量：58 个代码、13 个信号、7 个部件共 11 条关系、Kelmarsh 6 的 236 条事件、118 个已载入日。
 def test_lists(client):
     assert len(client.get("/api/kg/codes").json()) == 58
     assert len(client.get("/api/kg/signals").json()) == 13
@@ -123,7 +150,7 @@ def test_lists(client):
 
 
 def test_queries_run_as_sparql(client):
-    """Q1-Q3 are answered by the SPARQL query files of kelmarsh_kg, and the text is returned."""
+    """Q1-Q3 are answered by the SPARQL query files of kelmarsh_kg, and the text is returned. / Q1 至 Q3 使用课程仓库的 SPARQL 文件并返回实际查询文本。"""
     q = client.get("/api/kg/query/q1").json()
     assert "sosa:observedProperty" in q["sparql"] and q["sparql_files"] == ["rdf/queries/q1.rq"]
     assert '"component:gearbox"' in q["sparql"]
@@ -131,6 +158,8 @@ def test_queries_run_as_sparql(client):
     assert "(1700)" in q["sparql"] and "No events for: ['Kelmarsh 1']" in q["note"]
 
 
+# The console runs a SELECT and caps the rows (truncated flag).
+# 控制台能执行 SELECT 并限制行数（truncated 标记）。
 def test_sparql_console(client):
     r = client.post("/api/kg/sparql", json={"query": "SELECT (COUNT(?e) AS ?n) WHERE { ?e a km:Event }"})
     assert r.status_code == 200 and r.json()["rows"] == [{"n": 547}]
@@ -143,10 +172,14 @@ def test_sparql_console(client):
     "SELECT * WHERE { SERVICE <http://example.org/sparql> { ?s ?p ?o } }",
     "SELECT WHERE {",
 ])
+# Updates, SERVICE and syntax errors are refused with 400; the graph cannot be changed from the web.
+# 更新、SERVICE 和语法错误都以 400 拒绝；无法通过网页修改图谱。
 def test_sparql_console_refuses_updates_and_bad_queries(client, query):
     assert client.post("/api/kg/sparql", json={"query": query}).status_code == 400
 
 
+# The checks endpoint includes the SHACL result of the course project: 0 violations over 3,001,601 triples, 6 extra SPARQL checks with 0 problems.
+# 检查接口包含课程项目的 SHACL 结果：3,001,601 个三元组 0 处违规，另外 6 项 SPARQL 检查均为 0 个问题。
 def test_checks_include_shacl(client):
     sh = client.get("/api/kg/checks").json()["shacl"]
     assert sh["violations"] == 0 and sh["triples"] == 3001601
@@ -154,24 +187,29 @@ def test_checks_include_shacl(client):
 
 
 def test_q3_alarms_in_the_same_second(client):
-    """Kelmarsh 6, 2021-02-05 08:40:36: codes 1050 (line 863) and 3570 (line 864) open separately."""
+    """Kelmarsh 6, 2021-02-05 08:40:36: codes 1050 (line 863) and 3570 (line 864) open separately. / Kelmarsh 6 在 08:40:36 的两条告警可按各自的 ID 分别打开。"""
     a = client.get("/api/kg/query/q3", params={"event_id": "event:Kelmarsh_6:L863"}).json()
     b = client.get("/api/kg/query/q3", params={"event_id": "event:Kelmarsh_6:L864"}).json()
     assert a["event_id"] == "event:Kelmarsh_6:L863" and b["event_id"] == "event:Kelmarsh_6:L864"
-    assert a["count"] == b["count"] == 9 and a["rows"] == b["rows"]          # same sampling window
+    assert a["count"] == b["count"] == 9 and a["rows"] == b["rows"]          # same sampling window / 两条告警使用相同的采样时间窗。
     assert "1050" in a["note"] and "3570" in b["note"]
     assert [x["event_id"] for x in a["same_second"]] == ["event:Kelmarsh_6:L864"]
     assert '"event:Kelmarsh_6:L864"' in b["sparql"]
     # without an id: the first alarm of that second, never an error
+    # 省略 ID 时返回该秒的首条告警。
     c = client.get("/api/kg/query/q3", params={"turbine": 6, "event_start": "2021-02-05 08:40:36"}).json()
     assert c["event_id"] == "event:Kelmarsh_6:L863"
 
 
+# The Q3 note counts 13 signal columns (time and source line are not signals).
+# Q3 说明统计的是 13 个信号列（时间和来源行不算信号）。
 def test_q3_note_counts_13_signals(client):
     q = client.get("/api/kg/query/q3").json()
     assert "9 SCADA timestamps x 13 signals" in q["note"] and q["event_start"] == "2021-02-05 08:33:07"
 
 
+# With ?turbine=, the observation counts are for that turbine only; the two turbines add up to the total (413,879).
+# 带 ?turbine= 时只统计该风机的观测数；两台风机相加等于总数（413,879）。
 def test_signal_counts_per_turbine(client):
     both = {s["id"]: s["observations"] for s in client.get("/api/kg/signals").json()}
     k1 = {s["id"]: s["observations"] for s in client.get("/api/kg/signals", params={"turbine": 1}).json()}

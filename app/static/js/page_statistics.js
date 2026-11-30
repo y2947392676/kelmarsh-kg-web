@@ -1,3 +1,4 @@
+/* Render alarm distributions and SCADA coverage / 展示告警分布与 SCADA 覆盖情况 */
 (async () => {
     const { api, fmt, esc, sourceButton, table, chart, axis, baseOption, T } = window.kg;
     const L = window.kgI18n;

@@ -1,4 +1,4 @@
-/* Kelmarsh KG pages, built on the Graphite Pro theme (graphite-pro.css). */
+/* Kelmarsh KG pages, built on the Graphite Pro theme (graphite-pro.css). / 基于 Graphite Pro 主题的 Kelmarsh 图谱页面样式。 */
 * { box-sizing: border-box; }
 html, body { margin: 0; min-height: 100%; }
 body.kg-page { background: var(--gp-bg-canvas); }
@@ -15,7 +15,7 @@ body.kg-page { background: var(--gp-bg-canvas); }
 .kg-spinner { width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: kg-spin 0.8s linear infinite; }
 @keyframes kg-spin { to { transform: rotate(360deg); } }
 
-/* headings */
+/* headings / 标题 */
 .kg-hero { margin-bottom: 18px; }
 .kg-eyebrow { margin: 0 0 6px; color: var(--gp-accent-bright); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 600; }
 .kg-hero h1 { margin: 0 0 8px; font-size: 26px; letter-spacing: -0.02em; }
@@ -25,7 +25,7 @@ body.kg-page { background: var(--gp-bg-canvas); }
 .kg-mono, code { font-family: var(--gp-font-mono); font-size: 12px; }
 code { color: #bae6fd; background: rgba(56, 189, 248, 0.08); padding: 1px 5px; border-radius: 4px; word-break: break-all; }
 
-/* layout */
+/* layout / 布局 */
 .kg-grid { display: grid; gap: 16px; }
 .kg-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .kg-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -33,14 +33,14 @@ code { color: #bae6fd; background: rgba(56, 189, 248, 0.08); padding: 1px 5px; b
 @media (max-width: 1100px) { .kg-grid-2, .kg-grid-3, .kg-grid-side { grid-template-columns: 1fr; } }
 .kg-section { margin-top: 16px; }
 
-/* panels */
+/* panels / 面板 */
 .kg-panel { background: var(--gp-bg-card); border: 1px solid var(--gp-border-subtle); border-radius: var(--gp-radius-lg); padding: 16px 18px; min-width: 0; }
 .kg-panel > h3 { margin: 0 0 4px; font-size: 15px; }
 .kg-panel > .kg-panel-sub { margin: 0 0 12px; color: var(--gp-text-muted); font-size: 12.5px; line-height: 1.5; }
 .kg-chart { width: 100%; height: 320px; }
 .kg-chart-tall { height: 460px; }
 
-/* KPI cards */
+/* KPI cards / 指标卡片 */
 .kg-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
 @media (max-width: 1100px) { .kg-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 640px) { .kg-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -50,7 +50,7 @@ code { color: #bae6fd; background: rgba(56, 189, 248, 0.08); padding: 1px 5px; b
 .kg-kpi em { font-style: normal; color: var(--gp-text-dim); font-size: 11.5px; }
 .kg-kpi.is-good strong { color: var(--gp-status-normal); }
 
-/* turbine cards */
+/* turbine cards / 风机卡片 */
 .kg-turbine-card { display: flex; flex-direction: column; gap: 10px; }
 .kg-turbine-card header { display: flex; justify-content: space-between; align-items: baseline; }
 .kg-turbine-card h3 { margin: 0; font-size: 20px; }
@@ -61,11 +61,11 @@ code { color: #bae6fd; background: rgba(56, 189, 248, 0.08); padding: 1px 5px; b
 .kg-link { color: var(--gp-accent-bright); text-decoration: none; font-weight: 600; }
 .kg-link:hover { text-decoration: underline; }
 
-/* question cards */
+/* question cards / 查询问题卡片 */
 .kg-question { display: flex; flex-direction: column; gap: 10px; justify-content: space-between; }
 .kg-question p { margin: 0; line-height: 1.55; }
 
-/* tables */
+/* tables / 表格 */
 .kg-table-wrap { overflow: auto; max-height: 560px; border: 1px solid var(--gp-border-subtle); border-radius: var(--gp-radius-md); }
 .kg-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .kg-table th, .kg-table td { padding: 7px 10px; border-bottom: 1px solid var(--gp-border-subtle); text-align: left; vertical-align: top; }
@@ -77,18 +77,18 @@ code { color: #bae6fd; background: rgba(56, 189, 248, 0.08); padding: 1px 5px; b
 .kg-table tr.is-cited td { background: rgba(245, 158, 11, 0.16); color: #fde68a; }
 .kg-clickable tbody tr { cursor: pointer; }
 
-/* status pills */
+/* status pills / 状态标签 */
 .kg-status { display: inline-block; padding: 1px 8px; border-radius: var(--gp-radius-pill); font-size: 11.5px; font-weight: 600; }
 .kg-status.Stop { background: var(--gp-status-fault-bg); color: #fca5a5; border: 1px solid var(--gp-status-fault-border); }
 .kg-status.Warning { background: var(--gp-status-warn-bg); color: #fcd34d; border: 1px solid var(--gp-status-warn-border); }
 .kg-status.correct, .kg-status.ok { background: var(--gp-status-normal-bg); color: #6ee7b7; border: 1px solid var(--gp-status-normal-border); }
 .kg-status.wrong { background: var(--gp-status-fault-bg); color: #fca5a5; }
 
-/* source button */
+/* source button / 来源按钮 */
 .kg-src { background: rgba(56, 189, 248, 0.1); color: var(--gp-accent-bright); border: 1px solid rgba(56, 189, 248, 0.3); border-radius: var(--gp-radius-sm); font-family: var(--gp-font-mono); font-size: 11.5px; padding: 1px 7px; cursor: pointer; white-space: nowrap; }
 .kg-src:hover { background: rgba(56, 189, 248, 0.22); }
 
-/* tabs and forms */
+/* tabs and forms / 标签页和表单 */
 .kg-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
 .kg-tab { background: var(--gp-bg-card); color: var(--gp-text-secondary); border: 1px solid var(--gp-border-default); border-radius: var(--gp-radius-md); padding: 8px 14px; font-size: 13.5px; cursor: pointer; }
 .kg-tab.is-active { background: var(--gp-accent-primary); color: #fff; border-color: var(--gp-accent-primary); }
@@ -102,7 +102,7 @@ code { color: #bae6fd; background: rgba(56, 189, 248, 0.08); padding: 1px 5px; b
 .kg-note { background: var(--gp-bg-input); border-left: 3px solid var(--gp-accent-bright); padding: 9px 12px; border-radius: var(--gp-radius-sm); color: var(--gp-text-secondary); font-size: 12.5px; line-height: 1.55; margin: 0 0 12px; }
 .kg-why { color: var(--gp-text-secondary); line-height: 1.6; margin: 0 0 12px; }
 
-/* query path diagram */
+/* query path diagram / 查询路径图 */
 .kg-path { display: flex; align-items: stretch; gap: 0; overflow-x: auto; padding: 18px 2px 6px; }
 .kg-path-node { position: relative; flex: 1 1 0; min-width: 150px; background: var(--gp-bg-input); border: 1px solid var(--gp-border-default); border-radius: var(--gp-radius-md); padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
 .kg-path-node.is-start { border: 2px solid var(--gp-accent-bright); box-shadow: 0 0 0 3px var(--gp-accent-glow); }
@@ -113,7 +113,7 @@ code { color: #bae6fd; background: rgba(56, 189, 248, 0.08); padding: 1px 5px; b
 .kg-path-edge span { font-family: var(--gp-font-mono); font-size: 10.5px; }
 .kg-path-edge b { font-size: 22px; color: var(--gp-accent-bright); line-height: 1; }
 
-/* evidence drawer */
+/* evidence drawer / 证据抽屉 */
 .kg-drawer { width: 560px; }
 .kg-drawer-sub { color: var(--gp-text-muted); font-size: 12px; margin-top: 2px; }
 .kg-drawer-body { padding: 16px 20px; overflow: auto; flex: 1; }
@@ -125,13 +125,13 @@ code { color: #bae6fd; background: rgba(56, 189, 248, 0.08); padding: 1px 5px; b
 .kg-dl dd { margin: 0; word-break: break-all; }
 .kg-raw { white-space: pre-wrap; word-break: break-all; background: var(--gp-bg-input); padding: 10px; border-radius: var(--gp-radius-sm); font-size: 11px; color: var(--gp-text-secondary); }
 
-/* turbine page */
+/* turbine page / 风机页面 */
 .kg-viewer { height: 520px; border-radius: var(--gp-radius-lg); overflow: hidden; border: 1px solid var(--gp-border-subtle); background: #070d18; }
 .kg-part-list { display: flex; flex-direction: column; gap: 6px; }
 .kg-part-list div { display: flex; justify-content: space-between; gap: 8px; padding: 7px 10px; background: var(--gp-bg-input); border-radius: var(--gp-radius-sm); font-size: 12.5px; }
 .kg-filter-row { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
 
-/* SPARQL text (query page) */
+/* SPARQL text (query page) / 查询页面的 SPARQL 文本 */
 .kg-sparql-text { display: block; width: 100%; box-sizing: border-box; white-space: pre; overflow-x: auto;
     font-family: "JetBrains Mono", Consolas, monospace; font-size: 12px; line-height: 1.5;
     background: var(--gp-bg-input); color: var(--gp-text-primary); border: 1px solid var(--gp-border-default);

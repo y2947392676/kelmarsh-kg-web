@@ -1,3 +1,4 @@
+/* Render the graph schema and mapping evidence / 展示图谱模式及映射证据 */
 (async () => {
     const { api, fmt, esc, sourceButton, table, chart, T } = window.kg;
     const L = window.kgI18n;

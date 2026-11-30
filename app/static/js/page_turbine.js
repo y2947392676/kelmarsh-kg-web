@@ -1,3 +1,6 @@
+/* Turbine page: 3D model, the components of the graph with their signals, alarm calendar, the
+   turbine's alarms and the signals around a selected alarm (Q3).
+   风机页：3D 模型、图谱中的部件及其信号、告警日历、该风机的告警，以及选中告警前后的信号（Q3）。 */
 import { initTurbine3D } from "/static/js/turbine3d_app.js?v=2";
 
 const { api, fmt, esc, sourceButton, table, chart, axis, baseOption, T, COLORS, timeCharts } = window.kg;
@@ -5,7 +8,15 @@ const L = window.kgI18n;
 const N = window.KG_TURBINE;
 
 /* 3D part (alias from the viewer) -> components in the graph: components whose id contains the
-   part name (e.g. generator -> generator, generator_bearing), plus parts named differently in the model */
+   part name (e.g. generator -> generator, generator_bearing), plus parts named differently in the model.
+   将三维查看器的部件别名映射到图谱部件，包括名称匹配和模型异名。
+   The 3D model has its own part names (aliases); the graph has 7 components. The mapping is by
+   name ("generator" -> component:generator and component:generator_bearing); PART_EXTRA covers
+   the parts whose 3D name differs from the graph name. A part with no match shows a message
+   instead of empty charts.
+   3D 模型有自己的部件名称（别名），图谱中有 7 个部件。按名称对应（"generator" -> component:generator
+   和 component:generator_bearing）；PART_EXTRA 处理 3D 名称与图谱名称不同的部件。没有对应部件时
+   显示提示，而不是空白图表。 */
 const PART_EXTRA = { shaft: ["component:drivetrain", "component:rotor_bearing"], oilcool: ["component:gearbox"] };
 const partComponents = (alias) => {
     if (!alias || alias === "unknown") return [];
@@ -22,13 +33,13 @@ const sigById = Object.fromEntries(signals.map((s) => [s.id, s]));
 const state = { part: null, partLabel: null, status: "", day: "", event: null, window: null };
 const DEFAULT_SIGNALS = ["Drive train acceleration (mm/ss)", "Rotor speed (RPM)", "Power (kW)", "Wind speed (m/s)"];
 
-/* ---------- header */
+/* ---------- header / 页面标题 */
 function renderHeader() {
     document.getElementById("turbineMeta").textContent =
         `${turbine.model} · ${fmt(turbine.events)} ${T("ov.events")} (Stop ${turbine.stop}, Warning ${turbine.warning}) · ${turbine.alarm_days} ${T("ov.alarmDays")}`;
 }
 
-/* ---------- 3D viewer */
+/* ---------- 3D viewer / 三维查看器 */
 initTurbine3D(document.getElementById("viewer3d"), {
     name: turbine.name,
     onPartSelect: (alias, label) => { state.part = alias; state.partLabel = label; renderPart(); renderWindow(); },
@@ -39,6 +50,7 @@ function partSignalColumns() {
     return comps.flatMap((c) => (compById[c]?.signals || []).map((s) => `${s.name} (${s.unit})`));
 }
 
+/* components of the graph as a list; a 3D click selects the matching ones, a list click selects one / 单击模型部件选中匹配的列表项；单击列表只选中对应部件。 */
 function renderPart() {
     const name = document.getElementById("partName");
     const box = document.getElementById("partSignals");
@@ -59,10 +71,10 @@ function renderPart() {
     }).join("");
 }
 
-/* ---------- calendar of alarm days */
+/* ---------- calendar of alarm days / 告警日期日历 */
 const cal = chart(document.getElementById("calendarChart"));
 function renderCalendar() {
-    /* one calendar row per year that has loaded alarm days (years come from the graph) */
+    /* one calendar row per year that has loaded alarm days (years come from the graph) / 根据图谱，为每个有已加载告警日的年份显示一行。 */
     const loaded = days.filter((d) => d.loaded);
     const years = [...new Set(loaded.map((d) => d.day.slice(0, 4)))].sort();
     const el = document.getElementById("calendarChart");
@@ -81,7 +93,7 @@ function renderCalendar() {
 }
 cal.on("click", (p) => { state.day = state.day === p.value[0] ? "" : p.value[0]; renderEvents(); });
 
-/* ---------- events */
+/* ---------- events / 事件 */
 document.getElementById("statusFilter").addEventListener("click", (e) => {
     const b = e.target.closest("[data-status]");
     if (b) { state.status = b.dataset.status; renderEvents(); }
@@ -106,6 +118,10 @@ function renderEvents() {
     });
 }
 
+/* selectEvent: Q3 by event_id for the clicked alarm. A slower answer for an older click is ignored
+   (state.event !== e), so the charts always belong to the selected row.
+   selectEvent：按 event_id 为点击的告警运行 Q3。旧点击的较慢响应会被忽略（state.event !== e），
+   图表始终对应当前选中的行。 */
 async function selectEvent(e) {
     state.event = e;
     renderEvents();
@@ -113,13 +129,13 @@ async function selectEvent(e) {
     renderWindow();
     try {
         const w = await api("query/q3", { event_id: e.event_id, turbine: N, event_start: e.start }, { quiet: true });
-        if (state.event === e) { state.window = w; renderWindow(); }     /* ignore answers for an older selection */
+        if (state.event === e) { state.window = w; renderWindow(); }     /* ignore answers for an older selection / 忽略过时选择对应的响应。 */
     } catch (err) {
         document.getElementById("windowNote").textContent = `${err.status || ""} ${err.message}`;
     }
 }
 
-/* ---------- signals around the selected alarm (query Q3) */
+/* ---------- signals around the selected alarm (query Q3) / 选中告警前后的信号，通过 Q3 查询。 */
 function renderWindow() {
     const note = document.getElementById("windowNote");
     const charts = document.getElementById("windowCharts");
@@ -146,7 +162,7 @@ function renderAll() { renderHeader(); renderPart(); renderCalendar(); renderEve
 renderAll();
 L.onChange(renderAll);
 
-/* start with the default Q3 alarm of the graph when it is on this turbine, otherwise the first alarm in scope */
+/* start with the default Q3 alarm of the graph when it is on this turbine, otherwise the first alarm in scope / 当前风机包含图谱的默认 Q3 告警时先选它，否则选数据范围内的首个告警。 */
 const first = (meta.defaults.q3.turbine === N && events.find((e) => e.event_id === meta.defaults.q3.event_id))
     || events.find((e) => e.starts_in_scope !== false);
 if (first) selectEvent(first);

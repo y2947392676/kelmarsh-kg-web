@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{# Turbine viewer and alarm history / 风机查看器与告警历史 #}
 {% block head %}
 <script type="importmap">
 {
@@ -10,6 +11,10 @@
 </script>
 {% endblock %}
 {% block content %}
+{# Turbine page; page_turbine.js fills every element with an id. The import map above lets the
+   3D viewer import three.js from the local vendor folder (no CDN needed).
+   风机页；page_turbine.js 填充所有带 id 的元素。上面的 import map 让 3D 查看器从本地 vendor 目录
+   导入 three.js（无需 CDN）。 #}
 <section class="kg-hero">
     <p class="kg-eyebrow" data-i18n="tb.eyebrow"></p>
     <h1>Kelmarsh {{ number }} <span class="kg-muted kg-small" id="turbineMeta"></span></h1>
@@ -44,6 +49,8 @@
     </div>
 </section>
 
+{# Q3 for the alarm selected in the table above: charts and values with SCADA source lines.
+   上方表格中选中告警的 Q3：图表以及带 SCADA 来源行的数值。 #}
 <section class="kg-section kg-panel">
     <h3 data-i18n="tb.window"></h3>
     <p class="kg-note" id="windowNote" data-i18n="tb.pickEvent"></p>

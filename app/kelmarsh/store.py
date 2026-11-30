@@ -6,6 +6,25 @@ This module never changes that project. It loads the project's RDF version of th
 (output/rdf/kelmarsh_task1.nt.gz + rdf/ontology.ttl) into an in-memory Oxigraph store and
 answers every data request with a SPARQL query; Q1-Q3 run the project's own query files
 (rdf/queries/*.rq). It also reads the project's check reports and source CSV files.
+
+通过 SPARQL 只读访问课程项目的 Task 1 图谱。默认读取相邻课程仓库，也可用 KELMARSH_KG_DIR 指定。
+
+Data flow for one browser request / 一次浏览器请求的数据流：
+  page JS (kg.api)  ->  GET /api/kg/...  (app/routers/kg_api.py)
+  -> a function here  ->  SPARQL text  ->  Oxigraph store (RDF loaded once into memory)
+  -> rows of Python values  ->  JSON  ->  table / chart / evidence drawer in the page
+  页面 JS（kg.api）-> GET /api/kg/...（app/routers/kg_api.py）-> 本模块的函数 -> SPARQL 文本
+  -> Oxigraph 存储（RDF 只载入一次，常驻内存）-> Python 值组成的结果行 -> JSON -> 页面上的表格、图表或原文抽屉。
+
+Why the web app reads the course project instead of keeping its own copy: there is one graph,
+one set of query files and one set of check reports. What the web shows is exactly what the
+report describes, and a rebuild of the course project is picked up on the next start.
+为什么网页读取课程项目而不是保留自己的副本：只有一个图谱、一套查询文件、一套检查报告。
+网页显示的就是报告描述的内容；课程项目重新构建后，网页下次启动即可读到新结果。
+
+Every row that reaches the page keeps source_file and source_line, so the page can open the
+cited CSV line (source_line() at the end of this module).
+到达页面的每一行都保留 source_file 和 source_line，页面因此可以打开所引用的 CSV 行（见本模块末尾的 source_line()）。
 """
 from __future__ import annotations
 
@@ -25,7 +44,10 @@ from app.paths import BASE_DIR
 
 def _find_kg_dir() -> Path:
     """KELMARSH_KG_DIR, or the course project next to this folder: the local folder name
-    `kelmarsh_kg` or the name of a fresh clone, `kelmarsh-wind-farm-kg`."""
+    `kelmarsh_kg` or the name of a fresh clone, `kelmarsh-wind-farm-kg`.
+
+    按环境变量或相邻的两个候选文件夹名定位课程项目。
+    """
     if os.environ.get("KELMARSH_KG_DIR"):
         return Path(os.environ["KELMARSH_KG_DIR"])
     for name in ("kelmarsh_kg", "kelmarsh-wind-farm-kg"):
@@ -34,8 +56,15 @@ def _find_kg_dir() -> Path:
     return BASE_DIR.parent / "kelmarsh-wind-farm-kg"
 
 
+# Resolved once at import time; /api/kg/status reports it so a wrong folder is easy to see.
+# 导入时解析一次；/api/kg/status 会返回这个路径，目录配置错误时容易发现。
 KG_DIR = _find_kg_dir().resolve()
 
+# Module-level singletons: the course modules and the store are created on first use and shared
+# by all requests. The lock makes sure two simultaneous first requests do not load the 3 million
+# triples twice (double-checked locking in rdf_store).
+# 模块级单例：课程模块和存储在第一次使用时创建，所有请求共享。锁保证两个同时到达的首个请求
+# 不会把 300 万个三元组载入两次（rdf_store 中的双重检查加锁）。
 _lock = threading.Lock()
 _store = None
 _modules = None
@@ -43,12 +72,17 @@ _rdf_modules = None
 
 
 class KGUnavailable(RuntimeError):
-    """The kelmarsh_kg project or its saved graph cannot be found."""
+    """The kelmarsh_kg project or its saved graph cannot be found. / 找不到课程项目或其保存的图谱。"""
 
 
 # ---------------------------------------------------------------- loading
+# 加载
 def modules():
-    """Import kg_common and queries from the kelmarsh_kg project (once)."""
+    """Import kg_common and queries from the kelmarsh_kg project (once). / 首次使用时从课程项目导入 kg_common 和 queries。"""
+    # The course project is imported, not copied: KG_DIR goes on sys.path once, so kg_common.py
+    # and queries.py run exactly as in the course repository (same paths, same scope constants).
+    # 导入而不是复制课程项目：把 KG_DIR 加入 sys.path 一次，kg_common.py 和 queries.py 就与在课程
+    # 仓库中运行时完全相同（同样的路径和范围常量）。
     global _modules
     if _modules is None:
         if not (KG_DIR / "queries.py").exists():
@@ -60,7 +94,7 @@ def modules():
 
 
 def rdf_modules():
-    """Import kg_rdf (namespaces, store, query files) and sparql_queries from kelmarsh_kg (once)."""
+    """Import kg_rdf (namespaces, store, query files) and sparql_queries from kelmarsh_kg (once). / 首次使用时导入 RDF 模块及 SPARQL 查询包装函数。"""
     global _rdf_modules
     if _rdf_modules is None:
         modules()
@@ -72,7 +106,10 @@ def rdf_modules():
 
 def rdf_store():
     """The RDF graph in an in-memory Oxigraph SPARQL store, loaded on first use (about 6 s).
-    Without the RDF file (an older clone), it is exported once from the saved graph."""
+    Without the RDF file (an older clone), it is exported once from the saved graph.
+
+    首次使用时将 RDF 载入内存 Oxigraph 存储；旧版本若没有 RDF，则从保存的图谱导出一次。
+    """
     global _store
     if _store is None:
         with _lock:
@@ -89,30 +126,35 @@ def rdf_store():
 
 
 def sparql(query: str) -> list[dict]:
-    """Run a SELECT query (the standard prefixes are added) and return rows of Python values."""
+    """Run a SELECT query (the standard prefixes are added) and return rows of Python values. / 添加标准前缀后执行 SELECT，并将结果转为 Python 值。"""
     kg_rdf, _ = rdf_modules()
     return kg_rdf.select(rdf_store(), query)
 
 
 def lit(value) -> str:
-    """A Python value as a SPARQL literal (strings are escaped)."""
+    """A Python value as a SPARQL literal (strings are escaped). / 将 Python 值转换为 SPARQL 字面量，并转义字符串。"""
     kg_rdf, _ = rdf_modules()
     return kg_rdf.sparql_literal(value)
 
 
+# All times in the graph are UTC (xsd:dateTime with "Z"). The API sends them as
+# "YYYY-MM-DD hh:mm:ss" without a zone letter, the same text as in the source CSV, and the pages
+# label them "UTC" and draw them on a UTC axis; no time-zone conversion happens anywhere.
+# 图谱中的时间都是 UTC（带 "Z" 的 xsd:dateTime）。API 以不带时区字母的 "YYYY-MM-DD hh:mm:ss"
+# 发送，与原始 CSV 中的文本相同；页面标注 “UTC” 并在 UTC 时间轴上绘制，任何环节都不做时区换算。
 def _dt(value: str) -> str:
-    """xsd:dateTime of the RDF graph ('2021-02-05T08:33:07Z') -> '2021-02-05 08:33:07' (UTC)."""
+    """xsd:dateTime of the RDF graph ('2021-02-05T08:33:07Z') -> '2021-02-05 08:33:07' (UTC). / 把图谱中的 xsd:dateTime 转为便于展示的 UTC 日期及时间。"""
     return value.replace("T", " ").rstrip("Z")
 
 
 def warm_up():
-    """Load the RDF store in a background thread so the first page is fast."""
+    """Load the RDF store in a background thread so the first page is fast. / 在后台线程加载 RDF，尽早显示首屏。"""
     def _load():
         try:
             rdf_store()
             for n in scope_turbines():
                 loaded_days(n)
-        except Exception:      # reported by the API on the first request
+        except Exception:      # reported by the API on the first request / 第一次 API 请求会报告加载错误。
             pass
     threading.Thread(target=_load, daemon=True).start()
 
@@ -126,24 +168,27 @@ def _out(*parts) -> Path:
 
 
 def _clean(value):
-    """JSON-safe value (NaN -> None)."""
+    """JSON-safe value (NaN -> None). / 将值转换为 JSON 可表示的值，例如把 NaN 转为 None。"""
     if isinstance(value, float) and math.isnan(value):
         return None
     return value
 
 
+# DataFrame -> list of JSON-safe dicts (NaN becomes null; the charts draw null as a gap).
+# DataFrame -> JSON 安全的字典列表（NaN 变为 null；图表把 null 画成断开）。
 def _records(df):
     return [{k: _clean(v) for k, v in row.items()} for row in df.to_dict("records")]
 
 
 # ---------------------------------------------------------------- overview
+# 概览
 @lru_cache(maxsize=1)
 def build_summary() -> dict:
     return json.loads(_out("build_summary.json").read_text(encoding="utf-8"))
 
 
 def scope_turbines() -> list[int]:
-    """Turbine numbers of the built graph, from build_summary.json (no need to load the graph)."""
+    """Turbine numbers of the built graph, from build_summary.json (no need to load the graph). / 直接从构建摘要读取风机编号，无需载入图谱。"""
     try:
         keys = build_summary().get("alarm_days", {})
     except FileNotFoundError:
@@ -153,7 +198,15 @@ def scope_turbines() -> list[int]:
 
 def meta() -> dict:
     """What the built graph contains (turbines, years, alarm days) and sensible query defaults.
-    Everything is read from the graph, so new turbines or years appear without code changes."""
+    Everything is read from the graph, so new turbines or years appear without code changes.
+
+    读取图谱的数据范围和查询默认值，新增风机或年份会自动显示。
+    """
+    # Used by every page at start-up: the turbine selector, the year range of the date inputs,
+    # the days that can be queried, and the example that opens first (L842, code 1050, which the
+    # report uses). Falling back to "first available" keeps the app working on another build.
+    # 每个页面启动时都会调用：风机选择框、日期输入的年份范围、可查询的日期，以及首先打开的示例
+    # （报告使用的 L842、代码 1050）。找不到时退回“第一个可用值”，换一次构建网页仍能运行。
     tlist = turbines()
     days = {t["number"]: sorted(loaded_days(t["number"])) for t in tlist}
     years = sorted({d[:4] for ds in days.values() for d in ds})
@@ -161,6 +214,7 @@ def meta() -> dict:
     in_scope = [e for e in evs if e["starts_in_scope"]]
     code_list = codes()
     # defaults: the Task 1 report examples when they exist in this graph, otherwise the first available values
+    # 优先使用课程报告的示例参数；缺少时使用首个可用值。
     report_event = next((e for e in in_scope if e["turbine"] == "Kelmarsh 6" and e["start"] == "2021-02-05 08:33:07"), None)
     first_event = report_event or (in_scope[0] if in_scope else None)
     first_turbine = 6 if 6 in days else (tlist[0]["number"] if tlist else None)
@@ -181,7 +235,12 @@ def meta() -> dict:
 
 
 def check_results() -> dict:
-    """Integrity results from check_report.md and the manual verdicts from the sample sheet."""
+    """Integrity results from check_report.md and the manual verdicts from the sample sheet. / 从检查报告读取完整性结果，并从样本表读取人工判定。"""
+    # The numbers are parsed from the report that checks.py wrote, not recomputed here, so the
+    # web page and the report cannot show different results. A pattern that is not found gives
+    # None, which the page shows as "–" instead of a wrong 0.
+    # 数字从 checks.py 写出的报告中解析，而不是在这里重新计算，网页与报告不可能显示不同的结果。
+    # 找不到匹配时返回 None，页面显示为 “–”，而不是错误的 0。
     text = _out("checks", "check_report.md").read_text(encoding="utf-8")
 
     def num(pattern):
@@ -217,7 +276,14 @@ def fact_sample() -> list[dict]:
 
 @lru_cache(maxsize=16)
 def loaded_days(turbine: int) -> frozenset:
-    """Days for which SCADA rows of this turbine are in the graph (the alarm days of the build)."""
+    """Days for which SCADA rows of this turbine are in the graph (the alarm days of the build). / 查找该风机的 SCADA 记录已导入图谱的告警日。"""
+    # "Loaded day" = a day that has at least one observation of this turbine. build.py loads
+    # whole alarm days, so this set equals the alarm days of the build. It is what lets every
+    # page tell "not loaded" (choose another day) from "missing value" (gap in a loaded day).
+    # Cached per turbine: the query scans ~200k observations once.
+    # “已载入日”= 该风机至少有一个观测的日期。build.py 按整天载入告警日，所以这个集合就是构建时的
+    # 告警日。各页面靠它区分“未载入”（请换一天）和“缺失值”（已载入日期中的断点）。
+    # 按风机缓存：该查询只需扫描约 20 万个观测一次。
     rows = sparql(f"""
         SELECT DISTINCT (SUBSTR(STR(?time), 1, 10) AS ?day) WHERE {{
           ?t dcterms:identifier {lit(f"turbine:Kelmarsh_{int(turbine)}")} .
@@ -227,6 +293,10 @@ def loaded_days(turbine: int) -> frozenset:
 
 
 def turbines() -> list[dict]:
+    # One aggregate query: each turbine with its event counts by status. OPTIONAL keeps a turbine
+    # with no events (count 0) and COALESCE avoids an error when ?status is unbound.
+    # 一个聚合查询得到每台风机按状态统计的事件数。OPTIONAL 保留没有事件的风机（计数为 0），
+    # COALESCE 避免 ?status 未绑定时出错。
     rows = sparql("""
         SELECT ?id ?name ?model ?tz ?file ?line
                (COUNT(?e) AS ?events)
@@ -259,8 +329,16 @@ def overview() -> dict:
 
 
 # ---------------------------------------------------------------- lists
+# 列表
 def events(turbine: int | None = None, code: int | None = None, status: str | None = None,
            day: str | None = None) -> list[dict]:
+    # All alarms (547) are small enough to send at once; the investigation page filters them in
+    # the browser. Optional filters are added as SPARQL FILTER clauses; every value goes through
+    # lit() (escaped literal) or int(), so user input cannot change the query.
+    # Sorted by turbine, start and source line: alarms in the same second keep the file order.
+    # 全部告警（547 条）足够小，可以一次发送，告警调查页在浏览器中筛选。可选过滤条件以 SPARQL FILTER
+    # 加入；每个值都经过 lit()（转义的字面量）或 int()，用户输入不能改变查询结构。
+    # 按风机、开始时间、来源行排序：同一秒的告警保持文件中的顺序。
     filters = []
     if turbine is not None:
         filters.append(f"FILTER(?turbine = {lit(f'Kelmarsh {int(turbine)}')})")
@@ -283,6 +361,8 @@ def events(turbine: int | None = None, code: int | None = None, status: str | No
           ?c km:code ?code ; skos:prefLabel ?message .
           {" ".join(filters)}
         }}""")
+    # startsInScope is only written when it is false (the alarm open since 2020); missing = True.
+    # startsInScope 只有为 false 时才写入（从 2020 年持续下来的告警）；缺省视为 True。
     for r in rows:
         r["start"], r["end"] = _dt(r["start"]), _dt(r["end"])
         if r["starts_in_scope"] is None:
@@ -290,6 +370,10 @@ def events(turbine: int | None = None, code: int | None = None, status: str | No
     return sorted(rows, key=lambda r: (r["turbine"], r["start"], r["source_line"]))
 
 
+# codes(): per alarm code, total count, count per turbine and per status; most frequent first.
+# Computed from events() in Python because the list is small and the grouping is easier to read.
+# codes()：每个告警代码的总次数、各风机次数和各状态次数，按次数从多到少排序。
+# 由 events() 在 Python 中计算，因为列表很小，分组逻辑这样更易读。
 def codes() -> list[dict]:
     per = defaultdict(Counter)
     for e in events():
@@ -314,7 +398,7 @@ def missing_by_signal() -> dict:
 
 @lru_cache(maxsize=8)
 def _observations_per_signal(turbine: int | None = None) -> dict:
-    """Observations per signal, for all turbines or for one turbine."""
+    """Observations per signal, for all turbines or for one turbine. / 统计全部风机或指定风机的各信号观测数。"""
     only = (f"?o sosa:hasFeatureOfInterest [ dcterms:identifier {lit(f'turbine:Kelmarsh_{int(turbine)}')} ] ."
             if turbine is not None else "")
     rows = sparql(f"""SELECT ?id (COUNT(?o) AS ?n) WHERE {{
@@ -322,6 +406,10 @@ def _observations_per_signal(turbine: int | None = None) -> dict:
     return {r["id"]: r["n"] for r in rows}
 
 
+# Missing values are not in the graph (no Observation is created for an empty cell), so they are
+# counted from build_log/missing_values.csv, which build.py writes for exactly these cells.
+# 缺失值不在图里（空单元格不建观测节点），所以从 build.py 专门记录这些单元格的
+# build_log/missing_values.csv 统计。
 @lru_cache(maxsize=8)
 def _missing_per_signal(turbine: int | None = None) -> dict:
     counts = Counter()
@@ -333,7 +421,7 @@ def _missing_per_signal(turbine: int | None = None) -> dict:
 
 
 def signals(turbine: int | None = None) -> list[dict]:
-    """The selected signals; `observations` and `missing` count all turbines, or only `turbine`."""
+    """The selected signals; `observations` and `missing` count all turbines, or only `turbine`. / 列出所选信号，并按全部风机或指定风机统计观测数和缺失数。"""
     rows = sparql("""
         SELECT ?id ?name ?unit ?scada_column ?column_index ?component ?component_name ?source_file ?source_line
         WHERE {
@@ -353,7 +441,14 @@ def signals(turbine: int | None = None) -> list[dict]:
 
 def components() -> list[dict]:
     """Components with the signals linked to them; the evidence of each MEASURES_ON link is read
-    from its reified statement (source row, evidence type, justification)."""
+    from its reified statement (source row, evidence type, justification).
+
+    列出部件及其关联信号，从实体化关系读取来源行、证据类型和依据。
+    """
+    # The OPTIONAL block keeps components without a signal; the rdf:Statement pattern fetches the
+    # provenance of the MEASURES_ON link itself (manual table line), not of the signal node.
+    # OPTIONAL 保留没有信号的部件；rdf:Statement 模式取的是 MEASURES_ON 这条关系本身的来源
+    # （人工映射表的行），而不是信号节点的来源。
     rows = sparql("""
         SELECT ?cid ?cname ?sid ?sname ?unit ?evidence ?justification ?source_file ?source_line
         WHERE {
@@ -380,7 +475,10 @@ def components() -> list[dict]:
 
 def alarm_days(turbine: int) -> list[dict]:
     """Days on which Stop/Warning events start; `loaded` = SCADA rows of that day are in the graph
-    (only alarm days inside the scope of the build are loaded)."""
+    (only alarm days inside the scope of the build are loaded).
+
+    列出 Stop 或 Warning 的启动日期；loaded 表示当天的 SCADA 已导入图谱。
+    """
     loaded = loaded_days(turbine)
     per = defaultdict(Counter)
     for e in events(turbine=turbine):
@@ -393,7 +491,7 @@ def statistics() -> dict:
     evs = events()
     by_month = defaultdict(Counter)
     for e in evs:
-        if e["starts_in_scope"]:  # events that start inside the scope of the build (not the one open since 2020)
+        if e["starts_in_scope"]:  # events that start inside the scope of the build (not the one open since 2020) / 仅包含构建范围内启动的事件，排除从 2020 年起持续的事件。
             by_month[e["start"][:7]][e["turbine"]] += 1
     return {"turbines": turbines(), "codes": codes()[:15], "signals": signals(),
             "events_by_month": [{"month": m, **dict(c)} for m, c in sorted(by_month.items())],
@@ -408,6 +506,9 @@ def _read_csv(path: Path) -> list[dict]:
 
 
 # ---------------------------------------------------------------- queries
+# 查询
+# Graph path of each planned question, drawn as a diagram on the query page.
+# 每个计划问题经过的图路径，查询页会把它画成示意图。
 PATHS = {
     "q1": ["Component", "Signal", "Observation", "Turbine"],
     "q2": ["EventCode", "Event", "Turbine"],
@@ -415,6 +516,11 @@ PATHS = {
 }
 
 
+# _q1_note / _q3_note produce the same explanation sentences as queries.py in the course project,
+# so the web result reads exactly like results.md. Order of the cases: no signal for the part ->
+# day not loaded -> counts of present and missing values.
+# _q1_note / _q3_note 生成与课程项目 queries.py 相同的说明句，网页结果的表述与 results.md 一致。
+# 情况的判断顺序：部件没有信号 -> 该日未载入 -> 给出存在值和缺失值的数量。
 def _q1_note(turbine, day, component, df) -> str:
     n_sig = sparql(f"""SELECT (COUNT(?s) AS ?n) WHERE {{
         ?c dcterms:identifier {lit(f"component:{component}")} . ?s km:measuresOn ?c }}""")[0]["n"]
@@ -429,6 +535,10 @@ def _q1_note(turbine, day, component, df) -> str:
 
 
 def _q3_note(turbine, event_start, before_min, after_min, wide, long, same_second=()) -> str:
+    # Window [start - before, start + after] in UTC; it can cross midnight, so both days are
+    # checked. "wide.shape[1] - 2" = signal columns (minus time and scada_source_line).
+    # 时间窗为 UTC 的 [开始 - 前, 开始 + 后]；可能跨午夜，所以两天都要检查。
+    # “wide.shape[1] - 2” 即信号列数（减去 time 和 scada_source_line 两列）。
     from datetime import datetime, timedelta
     t0 = datetime.strptime(event_start, "%Y-%m-%d %H:%M:%S")
     lo = (t0 - timedelta(minutes=before_min)).strftime("%Y-%m-%d %H:%M:%S")
@@ -452,7 +562,20 @@ def _q3_note(turbine, event_start, before_min, after_min, wide, long, same_secon
 
 def run_query(name: str, **params) -> dict:
     """Run Q1-Q3 with the SPARQL query files of kelmarsh_kg (rdf/queries/*.rq). The response
-    includes the exact SPARQL text that was run."""
+    includes the exact SPARQL text that was run.
+
+    使用课程项目的 .rq 文件运行 Q1 至 Q3，响应中包含实际执行的 SPARQL。
+    """
+    # Inputs come from the API (already type- and pattern-checked by FastAPI). Output dict:
+    #   note      one sentence that explains the result, including the special cases
+    #   columns / rows / count   the table (rows are JSON-safe)
+    #   path      node types the query walks through (for the diagram)
+    #   sparql / sparql_files    the exact text that ran and the .rq file it came from
+    # 输入来自 API（FastAPI 已检查类型和格式）。输出字典：
+    #   note：解释结果的一句话，包括特殊情况；
+    #   columns / rows / count：结果表（行已转为 JSON 安全的值）；
+    #   path：查询经过的节点类型（用于示意图）；
+    #   sparql / sparql_files：实际执行的文本及其来源 .rq 文件。
     _, sq = rdf_modules()
     st = rdf_store()
     extra = {}
@@ -474,6 +597,17 @@ def run_query(name: str, **params) -> dict:
             note = f"Events per turbine: {seen}." + (f" No events for: {none}." if none else "")
         files = ["q2.rq", "q2_counts.rq"]
     elif name == "q3":
+        # Q3 alarm selection, two ways:
+        #   1. event_id given (the investigation page always sends it): look up its turbine and
+        #      start time; an unknown id is a 400 error, not an empty result.
+        #   2. only turbine + start time (older links, the query form): take the first alarm of
+        #      that second by source line, the same rule as queries.py.
+        # same_second lists the other alarms of that second so the page can offer to switch;
+        # they share the window because the window depends only on the start time.
+        # Q3 选择告警有两种方式：
+        #   1. 给出 event_id（告警调查页总是发送）：查出它的风机和开始时间；ID 不存在返回 400 错误，而不是空结果；
+        #   2. 只有 风机 + 开始时间（旧链接、查询表单）：按来源行取该秒的第一条告警，与 queries.py 规则相同。
+        # same_second 列出同一秒的其他告警，页面据此提供切换；它们的时间窗相同，因为时间窗只取决于开始时间。
         before_min, after_min = int(params.get("before_min", 60)), int(params.get("after_min", 30))
         event_id = params.get("event_id")
         if event_id:
@@ -503,13 +637,21 @@ def run_query(name: str, **params) -> dict:
             "sparql": text, "sparql_files": [f"rdf/queries/{f}" for f in files], **extra}
 
 
+# The SPARQL console is read-only by construction: Store.query() cannot run updates, and these
+# keywords are refused before the query reaches the store anyway. SERVICE would make the server
+# contact other endpoints, so it is refused too.
+# SPARQL 控制台从结构上就是只读的：Store.query() 不能执行更新，而且这些关键字在查询到达存储之前
+# 就会被拒绝。SERVICE 会让服务器去访问其他端点，所以也拒绝。
 _FORBIDDEN = re.compile(r"\b(INSERT|DELETE|LOAD|CLEAR|DROP|CREATE|ADD|MOVE|COPY|SERVICE)\b", re.I)
 
 
 def run_sparql(query: str, limit: int = 500) -> dict:
     """Run a SELECT query typed by the user. Store.query() cannot change the store (updates need
     Store.update()); SERVICE is refused so that no other server is contacted. Only the first
-    `limit` rows are returned."""
+    `limit` rows are returned.
+
+    执行用户输入的只读 SELECT，拒绝 SERVICE 以避免访问外部服务器，并按 limit 截取结果。
+    """
     kg_rdf, _ = rdf_modules()
     text = query.strip()
     if not re.search(r"\bSELECT\b", text, re.I) or _FORBIDDEN.search(text):
@@ -517,6 +659,10 @@ def run_sparql(query: str, limit: int = 500) -> dict:
     if not re.search(r"\bPREFIX\b", text, re.I):
         text = kg_rdf.SPARQL_PREFIXES + text
     try:
+        # Results are streamed: stop after `limit` rows and flag `truncated`, so a query such as
+        # "SELECT * WHERE { ?s ?p ?o }" cannot send 3 million rows to the browser.
+        # 结果逐行读取：读到 limit 行就停止并标记 truncated，像 "SELECT * WHERE { ?s ?p ?o }"
+        # 这样的查询也不会把 300 万行发给浏览器。
         res = rdf_store().query(text)
         names = [v.value for v in res.variables]
         rows, more = [], False
@@ -531,7 +677,7 @@ def run_sparql(query: str, limit: int = 500) -> dict:
 
 
 def shacl_results() -> dict:
-    """SHACL validation summary written by kelmarsh_kg/validate_shacl.py ({} if not run)."""
+    """SHACL validation summary written by kelmarsh_kg/validate_shacl.py ({} if not run). / 读取课程项目保存的 SHACL 校验摘要，未执行时返回空字典。"""
     path = _out("checks", "shacl_report.md")
     if not path.exists():
         return {}
@@ -545,8 +691,14 @@ def shacl_results() -> dict:
 
 
 # ---------------------------------------------------------------- evidence
+# 溯源证据
 def _allowed_source(file_name: str) -> Path:
-    """Only the four Kelmarsh source files and the manual table may be opened."""
+    """Only the four Kelmarsh source files and the manual table may be opened. / 仅允许打开四份 Kelmarsh 源文件及人工映射表。"""
+    # Security: the file name comes from the browser, so it must match the Kelmarsh naming
+    # pattern and resolve inside DATA_DIR (no "../" path traversal). If the raw data were not
+    # downloaded, the error starts with RAW_DATA_MISSING so the page can explain how to get it.
+    # 安全：文件名来自浏览器，所以必须符合 Kelmarsh 的命名模式，并且解析后位于 DATA_DIR 内
+    # （不允许 "../" 路径穿越）。没有下载原始数据时，错误信息以 RAW_DATA_MISSING 开头，页面据此说明如何获取。
     kg_common, _ = modules()
     if file_name == kg_common.MANUAL_TABLE.name:
         return kg_common.MANUAL_TABLE
@@ -565,7 +717,12 @@ def _allowed_source(file_name: str) -> Path:
 
 @lru_cache(maxsize=256)
 def source_line(file_name: str, line: int) -> dict:
-    """The cited line of a source file, split into fields and paired with the header."""
+    """The cited line of a source file, split into fields and paired with the header. / 读取引用的来源行，将字段值和表头对应起来。"""
+    # Returns {file, line, header_line, header, values, raw}: the drawer shows each value next to
+    # its column name and highlights the columns the page cited. The file is read line by line up
+    # to the wanted line (SCADA files are large); results are cached for repeated clicks.
+    # 返回 {file, line, header_line, header, values, raw}：抽屉把每个值与列名并排显示，并高亮页面
+    # 所引用的列。文件逐行读到目标行为止（SCADA 文件很大）；结果有缓存，重复点击不会重读。
     path = _allowed_source(file_name)
     kg_common, _ = modules()
     if path == kg_common.MANUAL_TABLE:

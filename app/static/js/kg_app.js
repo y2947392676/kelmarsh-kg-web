@@ -1,6 +1,21 @@
 /* Shared helpers for the Kelmarsh KG pages: API access, tables, source buttons,
-   evidence drawer, query path diagram and chart defaults. */
+   evidence drawer, query path diagram and chart defaults.
+   Kelmarsh 页面共用工具，包括 API、表格、来源按钮、证据抽屉、查询路径和图表默认值。
+
+   Loaded by base.html on every page, before the page's own script; it exposes window.kg.
+   Data path: page script -> kg.api("events", {...}) -> GET /api/kg/events -> SPARQL on the server
+   -> JSON -> kg.table / kg.timeCharts. Every row keeps source_file + source_line, and
+   kg.sourceButton turns them into a button that opens the cited CSV line in the drawer.
+   由 base.html 在每个页面加载，先于页面自己的脚本执行，对外提供 window.kg。
+   数据路径：页面脚本 -> kg.api("events", {...}) -> GET /api/kg/events -> 服务器上的 SPARQL
+   -> JSON -> kg.table / kg.timeCharts。每一行都保留 source_file + source_line，kg.sourceButton
+   把它们变成按钮，点击后在抽屉中打开所引用的 CSV 行。 */
 (() => {
+    /* esc: every value from the data is HTML-escaped before it goes into innerHTML (alarm messages
+       and CSV cells are text, never markup). fmt: numbers with thousands separators; null/""
+       show as "–" so a missing value is visible and never printed as 0.
+       esc：来自数据的值写入 innerHTML 之前都做 HTML 转义（告警消息和 CSV 单元格都是文本，不是标记）。
+       fmt：数字加千位分隔符；null 或空串显示为 “–”，缺失值清楚可见，绝不显示成 0。 */
     const T = (k) => window.kgI18n.t(k);
     const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
     const fmt = (n, digits) => {
@@ -10,8 +25,12 @@
         return Number.isInteger(n) ? n.toLocaleString("en-US") : n.toLocaleString("en-US", { maximumFractionDigits: 4 });
     };
 
-    /* ---------------------------------------------------------- API */
+    /* ---------------------------------------------------------- API / API 请求 */
     const loading = () => document.getElementById("kgLoading");
+    /* The server loads the RDF store in the background (~20 s after start). Until /api/kg/status
+       says loaded, the "loading" banner is shown and requests wait here instead of failing.
+       服务器在后台载入 RDF 存储（启动后约 20 秒）。在 /api/kg/status 报告就绪之前，显示“加载中”
+       提示，请求在这里等待而不是失败。 */
     async function waitForGraph() {
         for (;;) {
             const s = await fetch("/api/kg/status").then((r) => r.json());
@@ -20,6 +39,13 @@
             await new Promise((r) => setTimeout(r, 1200));
         }
     }
+    /* api(path, params, {quiet}) -> parsed JSON. Empty parameters are left out of the URL, so the
+       server defaults apply. On an HTTP error: quiet=false shows the red error box of the page;
+       quiet=true throws an Error with .status, and the caller shows the message in place
+       (used for Q3 and the evidence drawer, where one failed request must not break the page).
+       api(路径, 参数, {quiet}) -> 解析后的 JSON。空参数不放进 URL，从而使用服务器端默认值。
+       HTTP 出错时：quiet=false 显示页面上的红色错误框；quiet=true 抛出带 .status 的 Error，由调用方
+       就地显示（用于 Q3 和原文抽屉，单个请求失败不能让整页出错）。 */
     async function api(path, params = {}, { quiet = false } = {}) {
         const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== "" && v !== null && v !== undefined));
         const url = `/api/kg/${path}${qs.toString() ? `?${qs}` : ""}`;
@@ -36,20 +62,25 @@
         return body;
     }
 
-    /* ---------------------------------------------------------- source buttons */
+    /* ---------------------------------------------------------- source buttons / 来源按钮 */
+    /* "Status_Kelmarsh_6_....csv" -> "Status K6"; "Turbine_Data_Kelmarsh_6_....csv" -> "SCADA K6".
+       将长文件名缩写为 “Status K6” 或 “SCADA K6”。 */
     function shortFile(file) {
         const m = /^(Turbine_Data|Status)_Kelmarsh_(\d+)/.exec(file || "");
         if (m) return `${m[1] === "Status" ? "Status" : "SCADA"} K${m[2]}`;
         return file && file.startsWith("manual") ? "manual" : (file || "");
     }
-    /* cite = comma-separated column names that hold the fact (highlighted in the drawer) */
+    /* cite = comma-separated column names that hold the fact (highlighted in the drawer) / cite 是逗号分隔的证据列名，用于在抽屉内高亮对应字段。 */
     function sourceButton(file, line, cite = "") {
         if (!file || !line) return "–";
         return `<button type="button" class="kg-src" data-file="${esc(file)}" data-line="${esc(line)}" data-cite="${esc(cite)}"
                  title="${esc(file)}, line ${esc(line)}">${esc(shortFile(file))} · L${esc(line)}</button>`;
     }
 
-    /* ---------------------------------------------------------- evidence drawer */
+    /* ---------------------------------------------------------- evidence drawer / 证据抽屉 */
+    /* colLetter(1) = "A", colLetter(27) = "AA": the Excel column letter, so the author can say
+       "open the CSV in Excel and look at cell CF5102".
+       colLetter(1) = "A"，colLetter(27) = "AA"：即 Excel 列字母，答辩时可以说“在 Excel 中打开这个 CSV，看 CF5102 单元格”。 */
     const colLetter = (n) => { let s = ""; for (; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s; };
     function closeDrawer() {
         document.getElementById("evidenceDrawer").classList.remove("is-open");
@@ -71,6 +102,11 @@
                 <p class="kg-note">${T("evidence.missing")}</p><p class="kg-muted kg-small">${esc(msg)}</p>`;
             return;
         }
+        /* Which columns to highlight: the caller passes the column names of the fact (cite);
+           without them, Status rows highlight the alarm fields and SCADA rows the timestamp. The
+           timestamp column is always added for SCADA so the value can be placed in time.
+           高亮哪些列：调用方通过 cite 传入事实所在的列名；没有传入时，Status 行高亮告警字段，SCADA 行
+           高亮时间戳。SCADA 行总会加上时间戳列，便于把数值对应到时间。 */
         const header = ev.header || [];
         const isStatus = file.startsWith("Status");
         const isScada = file.startsWith("Turbine_Data");
@@ -101,8 +137,12 @@
     });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDrawer(); });
 
-    /* ---------------------------------------------------------- tables */
-    /* columns: [{key, label (i18n key or text), render(row) -> html, num: bool}] */
+    /* ---------------------------------------------------------- tables / 表格 */
+    /* columns: [{key, label (i18n key or text), render(row) -> html, num: bool}] / 列定义包含字段键、翻译键或标题、行渲染函数和数值标记。 */
+    /* table(el, columns, rows, {limit, empty}): plain HTML table, at most `limit` rows with a
+       "showing N of M" note (the full result is still in the API response and CSV).
+       table(el, 列定义, 行, {limit, empty})：普通 HTML 表格，最多显示 limit 行，并注明“显示 N 行，共 M 行”
+       （完整结果仍在 API 响应和 CSV 中）。 */
     function table(el, columns, rows, { limit = 200, empty = "q.empty" } = {}) {
         if (!rows.length) { el.innerHTML = `<p class="kg-muted">${T(empty)}</p>`; return; }
         const shown = rows.slice(0, limit);
@@ -112,8 +152,8 @@
         el.innerHTML = `<div class="kg-table-wrap"><table class="kg-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>${more}`;
     }
 
-    /* ---------------------------------------------------------- query path diagram */
-    /* nodes: [{type, id, count}], arrows: [{from, to, rel}] in stored edge direction, start: index */
+    /* ---------------------------------------------------------- query path diagram / 查询路径图 */
+    /* nodes: [{type, id, count}], arrows: [{from, to, rel}] in stored edge direction, start: index / 节点包含类型、标识符和计数；箭头按存储方向绘制，并记录查询起点。 */
     function pathDiagram(el, nodes, arrows, start) {
         const L = window.kgI18n;
         const cells = [];
@@ -130,7 +170,9 @@
         el.innerHTML = `<div class="kg-path">${cells.join("")}</div>`;
     }
 
-    /* ---------------------------------------------------------- charts */
+    /* ---------------------------------------------------------- charts / 图表 */
+    /* One fixed colour per signal index, so the same signal has the same colour on every chart.
+       每个信号序号对应固定颜色，同一信号在所有图表中颜色一致。 */
     const COLORS = ["#38BDF8", "#F59E0B", "#10B981", "#EF4444", "#A78BFA", "#F472B6", "#94A3B8", "#FACC15", "#2DD4BF", "#FB923C", "#60A5FA", "#C084FC", "#4ADE80"];
     function chart(el) {
         const c = echarts.init(el, null, { renderer: "canvas" });
@@ -144,13 +186,28 @@
     /* Small multiples on one UTC time axis. rows: [{time: "YYYY-MM-DD hh:mm:ss", ...}] (10-minute
        SCADA stamps); series: [{label, value(row)}]; alarm: exact alarm start "YYYY-MM-DD hh:mm:ss" or null.
        Missing 10-minute stamps and missing values are drawn as gaps, the alarm line is placed at its
-       exact time (between two samples), and all charts share one cursor. */
+       exact time (between two samples), and all charts share one cursor.
+       各信号子图共享 UTC 时间轴；SCADA 每 10 分钟一个时间点，缺失处断开，并标注告警的精确开始时间
+       （落在两个采样点之间），所有子图共用一条光标。
+
+       Why a time axis and not a category axis: the alarm starts at 08:33:07, between the 08:30 and
+       08:40 samples. On a category axis it could only be drawn on a sample; on a time axis it sits
+       at its true position, and a missing sample leaves a visible hole instead of squeezing the line.
+       Why UTC everywhere: the data is UTC (Greenbyte header), so useUTC and toISOString keep the
+       browser's own time zone out of the picture.
+       为什么用时间轴而不是类目轴：告警开始于 08:33:07，位于 08:30 和 08:40 两个采样点之间。类目轴只能把它
+       画在某个采样点上；时间轴能画在真实位置，缺少的采样点也会留下可见的空档，而不是把折线挤在一起。
+       为什么处处用 UTC：数据本身是 UTC（Greenbyte 文件头），useUTC 和 toISOString 让浏览器所在时区不影响显示。 */
     const utcMs = (t) => Date.parse(t.replace(" ", "T") + "Z");
     const hhmm = (ms) => new Date(ms).toISOString().slice(11, 16);
     let chartGroup = 0;
     function timeCharts(el, rows, series, alarm, { height = 165 } = {}) {
         const group = `kgTime${++chartGroup}`;
         const STEP = 600000;
+        /* Build the full 10-minute grid from the first to the last stamp; a stamp with no row
+           becomes null, and connectNulls:false draws it as a gap.
+           从第一个到最后一个时间戳建立完整的 10 分钟网格；没有数据行的时刻为 null，
+           connectNulls:false 把它画成断开。 */
         const stamps = rows.map((r) => utcMs(r.time));
         const lo = Math.min(...stamps), hi = Math.max(...stamps);
         const byMs = new Map(rows.map((r) => [utcMs(r.time), r]));
@@ -179,6 +236,8 @@
             }, true);
             return ch;
         });
+        /* echarts.connect links the charts of this group: hovering one shows the same time on all.
+           echarts.connect 把同组图表联动：悬停一张图，所有图显示同一时刻。 */
         if (window.echarts && charts.length > 1) window.echarts.connect(group);
         return charts;
     }
