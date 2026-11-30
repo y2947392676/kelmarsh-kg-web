@@ -160,7 +160,7 @@ function renderWindow() {
     timeCharts(charts, w.rows, shown.map((col) => {
         const name = col.replace(/ \([^)]*\)$/, "");
         return { label: col, title: L.label(name) + col.slice(name.length), value: (r) => r[col] };
-    }), w.event_start, { height: 160 });
+    }), w.event_start, { height: 160, band: w.alarm_interval, events: w.window_events, selected: w.event_id });
     table(tableEl, [
         { key: "time", labelText: "time" },
         { labelText: T("q.evidence"), render: (r) => sourceButton(turbine.source_file, r.scada_source_line, shown.join("|")) },

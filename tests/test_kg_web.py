@@ -208,6 +208,28 @@ def test_q3_note_counts_13_signals(client):
     assert "9 SCADA timestamps x 13 signals" in q["note"] and q["event_start"] == "2021-02-05 08:33:07"
 
 
+# Interval-start assumption (kelmarsh_kg/data/dataset_meta.json): L842 at 08:33:07 falls in the row
+# stamped 08:30 (SCADA line 5102), i.e. [08:30, 08:40) UTC; the API gives it for the chart band and
+# the note says it is an inference. A stamp exactly on 10 minutes belongs to the interval it starts.
+# 区间起点假设（kelmarsh_kg/data/dataset_meta.json）：08:33:07 的 L842 落在时间戳 08:30 的行（SCADA 第 5102 行），
+# 即 [08:30, 08:40) UTC；接口返回它供图表画背景带，说明文字注明这是推断。恰好在整 10 分钟的时刻属于它开始的区间。
+def test_q3_alarm_interval_is_row_5102(client):
+    q = client.get("/api/kg/query/q3", params={"event_id": "event:Kelmarsh_6:L842"}).json()
+    assert q["alarm_interval"] == {"row_time": "2021-02-05 08:30:00", "start": "2021-02-05 08:30:00",
+                                   "end": "2021-02-05 08:40:00", "scada_source_line": 5102,
+                                   "assumption": "interval_start (inferred from the data)"}
+    assert "row stamped 08:30:00 (SCADA line 5102), which covers [08:30:00, 08:40:00) UTC" in q["note"]
+    assert "inferred from the data" in q["note"] and "not a cause" in q["note"]
+    w = q["window_events"]
+    assert len(w) == 16 and sum(e["code"] == 1050 for e in w) == 10
+    ids = [e["event_id"] for e in w]
+    assert ids.index("event:Kelmarsh_6:L863") + 1 == ids.index("event:Kelmarsh_6:L864")
+    assert w[-1]["event_id"] == "event:Kelmarsh_6:L874" and w[-1]["end"] == "2021-02-08 13:56:12"
+    assert "rdf/queries/q3_window_events.rq" in q["sparql_files"] and "?eventStart + ?after" in q["window_sparql"]
+    edge = store.alarm_interval("2021-02-05 08:30:00", __import__("pandas").DataFrame())
+    assert (edge["start"], edge["end"], edge["scada_source_line"]) == ("2021-02-05 08:30:00", "2021-02-05 08:40:00", None)
+
+
 # With ?turbine=, the observation counts are for that turbine only; the two turbines add up to the total (413,879).
 # 带 ?turbine= 时只统计该风机的观测数；两台风机相加等于总数（413,879）。
 def test_signal_counts_per_turbine(client):

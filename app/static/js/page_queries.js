@@ -261,8 +261,8 @@ ORDER BY ?month ?turbine` },
     const obsId = (turbine, time, signalName) =>
         `obs:${turbine.replace(" ", "_")}:${time.replace(" ", "T")}:${(sigByName[signalName]?.id || "").replace("signal:", "")}`;
 
-    function smallMultiples(el, rows, series, alarm) {
-        timeCharts(el, rows, series.map((s) => ({ ...s, title: L.label(s.label) })), alarm, { height: 170 });
+    function smallMultiples(el, rows, series, alarm, band = null) {
+        timeCharts(el, rows, series.map((s) => ({ ...s, title: L.label(s.label) })), alarm, { height: 170, band });
     }
 
     /* render(): one branch per query. Each draws the path diagram in the stored edge direction
@@ -357,7 +357,7 @@ ORDER BY ?month ?turbine` },
                     const i = chosen.indexOf(b.dataset.col); i >= 0 ? chosen.splice(i, 1) : chosen.push(b.dataset.col); render();
                 };
                 smallMultiples(document.getElementById("q3charts"), r.rows,
-                    chosen.filter((c) => sigCols.includes(c)).map((c) => ({ label: c, value: (row) => row[c] })), r.event_start);
+                    chosen.filter((c) => sigCols.includes(c)).map((c) => ({ label: c, value: (row) => row[c] })), r.event_start, r.alarm_interval);
             }
             table(tableEl, [
                 { key: "time", labelText: "time" },

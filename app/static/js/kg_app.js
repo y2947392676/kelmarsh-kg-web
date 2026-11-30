@@ -187,6 +187,25 @@
        SCADA stamps); series: [{label, value(row)}]; alarm: exact alarm start "YYYY-MM-DD hh:mm:ss" or null.
        Missing 10-minute stamps and missing values are drawn as gaps, the alarm line is placed at its
        exact time (between two samples), and all charts share one cursor.
+       band: optional {start, end} from the Q3 API (alarm_interval): the 10-minute SCADA row that
+       contains the alarm, read as [start, end) UTC under the interval-start assumption of
+       kelmarsh_kg/data/dataset_meta.json. It is shaded on every chart, and the cursor label then
+       shows each stamp as its interval (08:30–08:40 UTC).
+       band：可选的 {start, end}，来自 Q3 接口的 alarm_interval：按 kelmarsh_kg/data/dataset_meta.json 的
+       区间起点假设，包含告警的 10 分钟 SCADA 行代表 [start, end) UTC。每张子图都为它画浅色背景，
+       光标标签也会把每个时间戳显示为它的区间（08:30–08:40 UTC）。
+       events: optional window alarms from the Q3 API (window_events). They are drawn as an extra
+       chart on top: one lane per alarm code (in order of first appearance), one bar per alarm from
+       its start to its end (at least 3 px wide, since most warnings last 2 s), red for Stop and amber
+       for Warning; the selected alarm is outlined, alarms running past the window end show "→ end".
+       Alarms of the same second keep separate bars. onPick(event_id) is called on a bar click.
+       The timeline shows order and overlap only, not cause.
+       events：可选的窗口内告警，来自 Q3 接口的 window_events。它们画在最上方的一张额外子图里：每个告警
+       代码一行（按首次出现的顺序），每条告警一根从开始到结束的横条（至少 3 像素宽，因为大多数警告只持续
+       2 秒），Stop 为红色、Warning 为琥珀色；所选告警加描边，持续到时间窗之后的告警标出“→ 结束时间”。
+       同一秒的告警各自一根横条。点击横条时调用 onPick(event_id)。时间线只表示先后和重叠，不表示因果。
+       All charts use a fixed left margin (no containLabel) so the timeline and the signal charts share
+       the same x positions. / 所有子图使用固定的左边距（不用 containLabel），时间线与信号子图的横坐标位置一致。
        各信号子图共享 UTC 时间轴；SCADA 每 10 分钟一个时间点，缺失处断开，并标注告警的精确开始时间
        （落在两个采样点之间），所有子图共用一条光标。
 
@@ -201,7 +220,7 @@
     const utcMs = (t) => Date.parse(t.replace(" ", "T") + "Z");
     const hhmm = (ms) => new Date(ms).toISOString().slice(11, 16);
     let chartGroup = 0;
-    function timeCharts(el, rows, series, alarm, { height = 165 } = {}) {
+    function timeCharts(el, rows, series, alarm, { height = 165, band = null, events = null, selected = null, onPick = null } = {}) {
         const group = `kgTime${++chartGroup}`;
         const STEP = 600000;
         /* Build the full 10-minute grid from the first to the last stamp; a stamp with no row
@@ -214,32 +233,83 @@
         const full = [];
         for (let t = lo; t <= hi; t += STEP) full.push(t);
         const alarmMs = alarm ? utcMs(alarm) : null;
-        el.innerHTML = series.map((_, i) => `<div class="kg-chart" style="height:${height}px" id="${group}_${i}"></div>`).join("");
+        const bandLo = band && band.start ? utcMs(band.start) : null;
+        const bandHi = band && band.end ? utcMs(band.end) : null;
+        const stampLabel = (ms) => (bandLo !== null ? `${hhmm(ms)}–${hhmm(ms + STEP)} UTC` : `${hhmm(ms)} UTC`);
+        const lanes = events && events.length ? [...new Set(events.map((e) => String(e.code)))] : [];
+        const laneH = lanes.length ? lanes.length * 18 + 46 : 0;
+        el.innerHTML = (lanes.length ? `<div class="kg-chart kg-timeline" style="height:${laneH}px" id="${group}_tl"></div>` : "") +
+            series.map((_, i) => `<div class="kg-chart" style="height:${height}px" id="${group}_${i}"></div>`).join("");
         const charts = series.map((s, i) => {
             const ch = chart(document.getElementById(`${group}_${i}`));
             ch.group = group;
             const data = full.map((t) => [t, byMs.has(t) ? (s.value(byMs.get(t)) ?? null) : null]);
             ch.setOption({
                 ...baseOption(), useUTC: true, legend: { show: false },
-                grid: { left: 60, right: 24, top: 26, bottom: 24, containLabel: true },
+                grid: { left: 64, right: 24, top: 26, bottom: 24, containLabel: false },
                 title: { text: s.title || s.label, textStyle: { color: "#CBD5E1", fontSize: 12 }, left: 4, top: 0 },
                 tooltip: { ...baseOption().tooltip, valueFormatter: (v) => (v === null || v === undefined ? "–" : fmt(v)),
-                    axisPointer: { type: "line", label: { formatter: (p) => `${hhmm(p.value)} UTC` } } },
+                    axisPointer: { type: "line", label: { formatter: (p) => stampLabel(p.value) } } },
                 xAxis: { type: "time", min: lo, max: hi, ...axis,
                     axisLabel: { ...axis.axisLabel, formatter: (v) => hhmm(v), hideOverlap: true } },
                 yAxis: { type: "value", scale: true, ...axis },
                 series: [{ type: "line", data, connectNulls: false, symbolSize: 5, lineStyle: { width: 2 },
                     markLine: alarmMs !== null && alarmMs >= lo - STEP && alarmMs <= hi + STEP ? {
                         symbol: "none", silent: true, lineStyle: { color: "#EF4444", type: "dashed" },
-                        label: { formatter: `⚠ ${alarm.slice(11)}`, color: "#fca5a5" }, data: [{ xAxis: alarmMs }] } : undefined }],
+                        label: lanes.length ? { show: false } : { formatter: `⚠ ${alarm.slice(11)}`, color: "#fca5a5" }, data: [{ xAxis: alarmMs }] } : undefined,
+                    markArea: bandLo !== null && bandHi !== null ? {
+                        silent: true, itemStyle: { color: "rgba(239, 68, 68, 0.10)" },
+                        label: i === 0 ? { show: true, position: "insideBottomLeft", formatter: T("chart.alarmRow"), color: "#94A3B8", fontSize: 10 } : { show: false },
+                        data: [[{ xAxis: bandLo }, { xAxis: bandHi }]] } : undefined }],
                 color: [COLORS[i % COLORS.length]],
             }, true);
             return ch;
         });
+        if (lanes.length) charts.unshift(alarmTimeline(document.getElementById(`${group}_tl`), group, events, lanes, lo, hi, alarm, selected, onPick));
         /* echarts.connect links the charts of this group: hovering one shows the same time on all.
            echarts.connect 把同组图表联动：悬停一张图，所有图显示同一时刻。 */
         if (window.echarts && charts.length > 1) window.echarts.connect(group);
         return charts;
+    }
+
+    /* alarmTimeline: the window-alarm chart drawn on top of timeCharts (see "events" above). The
+       selected alarm's start time is written above the dashed line here, since this is the top chart.
+       alarmTimeline：画在 timeCharts 最上方的窗口内告警子图（见上文 events 的说明）。它是最上面的一张图，
+       因此所选告警的开始时间标在这里的虚线上方。 */
+    function alarmTimeline(node, group, events, lanes, lo, hi, alarm, selected, onPick) {
+        const ch = chart(node);
+        ch.group = group;
+        const alarmMs = alarm ? utcMs(alarm) : null;
+        const data = events.map((e, k) => [Math.max(utcMs(e.start), lo), Math.min(utcMs(e.end), hi), lanes.indexOf(String(e.code)), k]);
+        const fill = (e) => (e.status === "Stop" ? "#EF4444" : "#F59E0B");
+        ch.setOption({
+            ...baseOption(), useUTC: true, legend: { show: false },
+            title: { text: T("chart.alarmLanes"), textStyle: { color: "#CBD5E1", fontSize: 12 }, left: 4, top: 0 },
+            grid: { left: 64, right: 24, top: 40, bottom: 8, containLabel: false },
+            tooltip: { ...baseOption().tooltip, trigger: "item", formatter: (p) => {
+                const e = events[p.value[3]];
+                return `${esc(e.event_id)}<br>${esc(e.status)} · ${esc(e.code)} ${esc(e.message)}<br>${esc(e.start)} – ${esc(e.end)} UTC<br>Status line ${esc(e.source_line)}`;
+            } },
+            xAxis: { type: "time", min: lo, max: hi, ...axis, axisLabel: { show: false }, splitLine: { show: false } },
+            yAxis: { type: "category", data: lanes, inverse: true, ...axis, axisTick: { show: false }, splitLine: { show: false } },
+            series: [{ type: "custom", data, encode: { x: [0, 1], y: 2 }, clip: false,
+                renderItem: (params, api) => {
+                    const e = events[api.value(3)];
+                    const a = api.coord([api.value(0), api.value(2)]), b = api.coord([api.value(1), api.value(2)]);
+                    const h = api.size([0, 1])[1] * 0.6;
+                    const w = Math.max(b[0] - a[0], 3);
+                    const on = e.event_id === selected;
+                    const kids = [{ type: "rect", shape: { x: a[0], y: a[1] - h / 2, width: w, height: h },
+                        style: { fill: fill(e), stroke: on ? "#F8FAFC" : null, lineWidth: on ? 2 : 0, opacity: on ? 1 : 0.85 } }];
+                    if (utcMs(e.end) > hi) kids.push({ type: "text", style: { text: `→ ${e.end.slice(5, 16)}`, x: b[0] - 4, y: a[1],
+                        align: "right", verticalAlign: "middle", fill: "#0B1020", fontSize: 10, fontWeight: 600 } });
+                    return { type: "group", children: kids };
+                },
+                markLine: alarmMs !== null ? { symbol: "none", silent: true, lineStyle: { color: "#EF4444", type: "dashed" },
+                    label: { formatter: `${alarm.slice(11)} UTC`, color: "#f6a5a3", fontSize: 11 }, data: [{ xAxis: alarmMs }] } : undefined }],
+        }, true);
+        if (onPick) ch.on("click", (p) => { if (p.seriesType === "custom") onPick(events[p.value[3]].event_id); });
+        return ch;
     }
 
     window.kg = { api, esc, fmt, sourceButton, openEvidence, table, pathDiagram, chart, axis, baseOption, COLORS, colLetter, T, timeCharts };

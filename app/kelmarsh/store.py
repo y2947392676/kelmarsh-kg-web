@@ -533,6 +533,29 @@ def _q1_note(turbine, day, component, df) -> str:
             f"{len(df)} of {expected} ten-minute values present, {expected - len(df)} missing (NaN in SCADA).")
 
 
+def alarm_interval(event_start: str, wide) -> dict:
+    """The 10-minute SCADA row that contains the alarm, under the interval-start assumption of
+    kelmarsh_kg/data/dataset_meta.json: {row_time, start, end, scada_source_line, assumption, sentence}.
+    The page shades [start, end) on the charts. Empty values if the course clone predates it.
+
+    按 kelmarsh_kg/data/dataset_meta.json 的区间起点假设，返回包含告警的 10 分钟 SCADA 行；
+    页面在图上为 [start, end) 画背景带。旧版课程仓库没有该约定时返回空值。
+    """
+    rdf_modules()
+    nxq = importlib.import_module("queries")
+    kgc = importlib.import_module("kg_common")
+    if not hasattr(nxq, "interval_sentence"):
+        return {"row_time": None, "start": None, "end": None, "scada_source_line": None,
+                "assumption": None, "sentence": None}
+    row, end = kgc.scada_interval(event_start)
+    lines = {}
+    if len(wide) and "scada_source_line" in wide.columns:
+        lines = {str(t): int(n) for t, n in zip(wide["time"], wide["scada_source_line"]) if n == n}
+    return {"row_time": row, "start": row, "end": end, "scada_source_line": lines.get(row),
+            "assumption": "interval_start (inferred from the data)",
+            "sentence": nxq.interval_sentence(event_start, lines)}
+
+
 def _q3_note(turbine, event_start, before_min, after_min, wide, long, same_second=()) -> str:
     # Window [start - before, start + after] in UTC; it can cross midnight, so both days are
     # checked. "wide.shape[1] - 2" = signal columns (minus time and scada_source_line).
@@ -550,10 +573,18 @@ def _q3_note(turbine, event_start, before_min, after_min, wide, long, same_secon
                if not_loaded else "all values in the window are NaN in SCADA")
         return f"No observations of turbine:Kelmarsh_{turbine} between {lo} and {hi}: {why}."
     e = long.iloc[0]
+    # The interval sentence comes from kelmarsh_kg/queries.py itself, so the web note and results.md
+    # cannot drift apart. An older course clone without interval_sentence keeps the earlier wording.
+    # 区间那句话直接来自 kelmarsh_kg/queries.py，网页说明与 results.md 不会出现两种说法；
+    # 没有 interval_sentence 的旧版课程仓库沿用原来的措辞。
+    interval = alarm_interval(event_start, wide)
+    if interval["sentence"]:
+        timing = interval["sentence"] + " This is a time association only, not a cause."
+    else:
+        timing = "Timestamps are the Greenbyte 10-minute stamps as exported; this is a time association only, not a cause."
     return (f"Event {e['event_id']} ({e['status']}, {e['code']} '{e['message']}', status line {e['event_line']}). "
             f"Window {lo} to {hi}; {len(wide)} SCADA timestamps x {wide.shape[1] - 2} signals. "
-            "Timestamps are the Greenbyte 10-minute stamps as exported; this is a time association only, "
-            "not a cause." + (f" Part of the window falls on day(s) not loaded: {not_loaded}." if not_loaded else "")
+            + timing + (f" Part of the window falls on day(s) not loaded: {not_loaded}." if not_loaded else "")
             + (" Other alarms starting in the same second (same window): "
                + ", ".join(f"{x['event_id']} ({x['code']} {x['message']})" for x in same_second) + "."
                if same_second else ""))
@@ -627,8 +658,20 @@ def run_query(name: str, **params) -> dict:
         same = [x for x in sq.events_at(st, turbine, event_start) if x["event_id"] != event_id]
         note = _q3_note(turbine, event_start, before_min, after_min, df, long, same)
         files = ["q3.rq"]
+        interval = alarm_interval(event_start, df)
+        interval.pop("sentence")
+        # Window alarms (q3_window_events.rq): every alarm of this turbine that overlaps the window,
+        # for the timeline above the charts. Older course clones without the query get an empty list.
+        # 窗口内告警（q3_window_events.rq）：与时间窗重叠的本风机所有告警，供图表上方的时间线使用。
+        # 没有该查询的旧版课程仓库返回空列表。
+        window, wtext = [], ""
+        if event_id and hasattr(sq, "window_events"):
+            wdf, wtext = sq.window_events(st, event_id, before_min, after_min)
+            window = _records(wdf)
+            files.append("q3_window_events.rq")
         extra = {"event_id": event_id, "event_start": event_start, "turbine": turbine,
-                 "same_second": same}
+                 "same_second": same, "alarm_interval": interval, "window_events": window,
+                 "window_sparql": wtext}
     else:
         raise ValueError(f"unknown query {name}")
     return {"query": name, "params": params, "note": note, "columns": list(df.columns),
