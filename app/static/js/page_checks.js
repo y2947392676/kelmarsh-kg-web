@@ -1,3 +1,16 @@
+/* Data checks page: shows the quality evidence of Task 1 without recomputing it.
+   Data: GET /api/kg/checks -> results (parsed from kelmarsh_kg/output/checks/check_report.md),
+   sample (the 50 rows of fact_verification_sample.csv) and shacl (from shacl_report.md).
+   Sections: integrity counts (expected 0), rebuild / re-import (identical, counts unchanged), SHACL
+   (0 violations over 3,001,601 triples plus 6 SPARQL checks), and the 50 sampled facts with the
+   automatic match, the author's verdict and a source button that highlights the cited columns.
+   A missing SHACL report (validate_shacl.py not run) is shown as a note, not as an error.
+   数据检查页：展示 Task 1 的质量证据，不重新计算。
+   数据：GET /api/kg/checks -> results（解析自 kelmarsh_kg/output/checks/check_report.md）、sample
+   （fact_verification_sample.csv 的 50 行）和 shacl（来自 shacl_report.md）。
+   内容：完整性计数（期望为 0）、重建/重复导入（结果相同、计数不变）、SHACL（3,001,601 个三元组 0 处违规，
+   另有 6 项 SPARQL 检查），以及 50 条抽样事实及其自动匹配结果、作者判定和高亮引用列的来源按钮。
+   没有 SHACL 报告（未运行 validate_shacl.py）时显示提示，而不是报错。 */
 (async () => {
     const { api, fmt, esc, sourceButton, table, T } = window.kg;
     const L = window.kgI18n;

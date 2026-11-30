@@ -50,7 +50,11 @@ function partSignalColumns() {
     return comps.flatMap((c) => (compById[c]?.signals || []).map((s) => `${s.name} (${s.unit})`));
 }
 
-/* components of the graph as a list; a 3D click selects the matching ones, a list click selects one / 单击模型部件选中匹配的列表项；单击列表只选中对应部件。 */
+/* renderPart: the part picked in the 3D model (alias and its Chinese name) and, for each matching graph
+   component (see partComponents), its signals with this turbine's observation count and the manual-table
+   source line. Nothing picked -> the hint is shown; a part with no component -> the "no signal" note.
+   renderPart：显示在 3D 模型中选中的部件（别名及中文名），并对每个匹配的图谱部件（见 partComponents）列出其信号、
+   本风机的观测数和人工映射表来源行。未选择时显示提示；部件没有对应图谱部件时显示“没有对应信号”的说明。 */
 function renderPart() {
     const name = document.getElementById("partName");
     const box = document.getElementById("partSignals");
@@ -99,6 +103,11 @@ document.getElementById("statusFilter").addEventListener("click", (e) => {
     if (b) { state.status = b.dataset.status; renderEvents(); }
     if (e.target.id === "dayFilter") { state.day = ""; renderEvents(); }
 });
+/* renderEvents: the turbine's alarms, filtered by status chip and by the day clicked in the calendar
+   (click the day again or the day chip to clear). Rows keep the Status source button; a row click
+   runs Q3 for that event id. The alarms open since 2020 are marked "(2020)".
+   renderEvents：本风机的告警，按状态按钮和日历中点击的日期筛选（再次点击该日期或日期标签即清除）。每行保留 Status
+   来源按钮；点击行会按该事件 ID 运行 Q3。从 2020 年持续下来的告警标注 “(2020)”。 */
 function renderEvents() {
     document.querySelectorAll("#statusFilter [data-status]").forEach((b) => b.classList.toggle("is-active", b.dataset.status === state.status));
     const dayChip = document.getElementById("dayFilter");

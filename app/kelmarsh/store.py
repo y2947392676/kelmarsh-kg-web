@@ -332,11 +332,10 @@ def overview() -> dict:
 # 列表
 def events(turbine: int | None = None, code: int | None = None, status: str | None = None,
            day: str | None = None) -> list[dict]:
-    # All alarms (547) are small enough to send at once; the investigation page filters them in
-    # the browser. Optional filters are added as SPARQL FILTER clauses; every value goes through
+    # All alarms (547) are small enough to send at once; the pages filter them in the browser. Optional filters are added as SPARQL FILTER clauses; every value goes through
     # lit() (escaped literal) or int(), so user input cannot change the query.
     # Sorted by turbine, start and source line: alarms in the same second keep the file order.
-    # 全部告警（547 条）足够小，可以一次发送，告警调查页在浏览器中筛选。可选过滤条件以 SPARQL FILTER
+    # 全部告警（547 条）足够小，可以一次发送，由页面在浏览器中筛选。可选过滤条件以 SPARQL FILTER
     # 加入；每个值都经过 lit()（转义的字面量）或 int()，用户输入不能改变查询结构。
     # 按风机、开始时间、来源行排序：同一秒的告警保持文件中的顺序。
     filters = []
@@ -598,14 +597,14 @@ def run_query(name: str, **params) -> dict:
         files = ["q2.rq", "q2_counts.rq"]
     elif name == "q3":
         # Q3 alarm selection, two ways:
-        #   1. event_id given (the investigation page always sends it): look up its turbine and
+        #   1. event_id given (the pages send it whenever an alarm is picked from a list): look up its turbine and
         #      start time; an unknown id is a 400 error, not an empty result.
         #   2. only turbine + start time (older links, the query form): take the first alarm of
         #      that second by source line, the same rule as queries.py.
         # same_second lists the other alarms of that second so the page can offer to switch;
         # they share the window because the window depends only on the start time.
         # Q3 选择告警有两种方式：
-        #   1. 给出 event_id（告警调查页总是发送）：查出它的风机和开始时间；ID 不存在返回 400 错误，而不是空结果；
+        #   1. 给出 event_id（在列表中选中告警时页面总会发送）：查出它的风机和开始时间；ID 不存在返回 400 错误，而不是空结果；
         #   2. 只有 风机 + 开始时间（旧链接、查询表单）：按来源行取该秒的第一条告警，与 queries.py 规则相同。
         # same_second 列出同一秒的其他告警，页面据此提供切换；它们的时间窗相同，因为时间窗只取决于开始时间。
         before_min, after_min = int(params.get("before_min", 60)), int(params.get("after_min", 30))

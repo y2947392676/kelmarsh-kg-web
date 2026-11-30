@@ -1,3 +1,8 @@
+/* Method page (/method): scope, graph size, per-turbine counts, the three planned questions, and the
+   node / relationship counts. Data: GET /api/kg/overview and /api/kg/meta; the numbers come from
+   build_summary.json and check_report.md of the course project, so they match the report.
+   方法页（/method）：数据范围、图谱规模、各风机计数、三个计划问题，以及节点/关系数量。数据来自
+   GET /api/kg/overview 和 /api/kg/meta；数字取自课程项目的 build_summary.json 和 check_report.md，与报告一致。 */
 (async () => {
     const { api, fmt, esc, chart, axis, baseOption, T } = window.kg;
     const L = window.kgI18n;

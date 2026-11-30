@@ -787,6 +787,11 @@ function bindClickFocus(dom, camera, controls, state, ui) {
             return;
         }
 
+        /* A click (not a drag) picks the nearest clickable mesh under the pointer (raycasting in
+           normalised device coordinates). The page is told the part's alias, e.g. "gearbox", and
+           page_turbine.js maps it to graph components (component:gearbox).
+           单击（不是拖动）选中指针下最近的可点击网格（在标准化设备坐标中做射线检测）。页面收到部件别名，
+           例如 "gearbox"，再由 page_turbine.js 映射到图谱部件（component:gearbox）。 */
         const mesh = intersects[0].object;
         const label = mesh.userData.partLabel || mesh.name || "Unknown Part";
 

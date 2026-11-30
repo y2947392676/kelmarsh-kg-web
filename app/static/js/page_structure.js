@@ -1,4 +1,11 @@
-/* Render the graph schema and mapping evidence / 展示图谱模式及映射证据 */
+/* Render the graph schema and mapping evidence / 展示图谱模式及映射证据
+   Data: overview (node and edge counts), components (with the reified MEASURES_ON evidence) and
+   signals. Shows the schema as a fixed-layout graph (dashed = manual table), the component-signal
+   links as a force layout, the id rule of each node type with a real example, and the 11 manual
+   links with their justification and the manual-table line they come from.
+   数据：overview（节点和边数量）、components（含实体化 MEASURES_ON 的证据）和 signals。展示固定布局的模式图
+   （虚线表示来自人工映射表）、力导向布局的部件-信号关系、每种节点类型的 ID 规则及真实示例，以及 11 条人工
+   关系及其理由和所在的人工映射表行。 */
 (async () => {
     const { api, fmt, esc, sourceButton, table, chart, T } = window.kg;
     const L = window.kgI18n;
@@ -6,6 +13,10 @@
     const schemaEl = document.getElementById("schemaChart"), compEl = document.getElementById("compChart");
     const c1 = chart(schemaEl), c2 = chart(compEl);
 
+    /* Id rules, as built by build.py. Example: event:Kelmarsh_6:L842 = turbine 6, Status line 842
+       (code 1050 at 2021-02-05 08:33:07); the line, not the time, keeps L863 and L864 apart.
+       ID 规则与 build.py 一致。示例：event:Kelmarsh_6:L842 = 风机 6、Status 第 842 行（2021-02-05 08:33:07 的
+       代码 1050）；用行号而不是时间，才能区分 L863 和 L864。 */
     const IDS = [
         ["Turbine", "turbine name from the file header", "turbine:Kelmarsh_6"],
         ["Event", "turbine + line number in the Status file", "event:Kelmarsh_6:L842"],

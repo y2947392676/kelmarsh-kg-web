@@ -1,4 +1,12 @@
-/* Render alarm distributions and SCADA coverage / 展示告警分布与 SCADA 覆盖情况 */
+/* Render alarm distributions and SCADA coverage / 展示告警分布与 SCADA 覆盖情况
+   Data: GET /api/kg/statistics. Charts: alarms per month and turbine (stacked bars; only alarms that
+   start in the scope year, so the 2 alarms open since 2020 are not counted), the 15 most frequent
+   codes split into Stop and Warning, then one row per signal with observations, missing values
+   (from build_log/missing_values.csv) and the manual-table component, and the records outside the
+   scope (e.g. other statuses) with the reason they were not imported.
+   数据：GET /api/kg/statistics。图表：每月各风机的告警数（堆叠柱状图；只统计范围年份内开始的告警，从 2020 年
+   持续下来的 2 条不计入）、出现最多的 15 个代码（分 Stop 和 Warning），然后每个信号一行，显示观测数、缺失数
+   （来自 build_log/missing_values.csv）和人工映射表中的部件，最后列出范围外的记录（如其他状态）及未导入的原因。 */
 (async () => {
     const { api, fmt, esc, sourceButton, table, chart, axis, baseOption, T } = window.kg;
     const L = window.kgI18n;
