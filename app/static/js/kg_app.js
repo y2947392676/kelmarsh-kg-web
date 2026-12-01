@@ -31,10 +31,27 @@
        says loaded, the "loading" banner is shown and requests wait here instead of failing.
        服务器在后台载入 RDF 存储（启动后约 20 秒）。在 /api/kg/status 报告就绪之前，显示“加载中”
        提示，请求在这里等待而不是失败。 */
+    /* showVersion(status): footer line "graph kelmarsh-wind-farm-kg @ <commit> · RDF export SHA-256
+       <first 12 hex>". The commit links to GitHub; "+ local changes" when tracked files differ from it.
+       The full hash is in the tooltip, to compare with `sha256sum output/rdf/kelmarsh_task1.nt.gz`.
+       showVersion(status)：页脚一行“图谱 kelmarsh-wind-farm-kg @ 提交号 · RDF 导出 SHA-256 前 12 位”。提交号链接到
+       GitHub；受版本控制的文件与该提交不同时注明“+ 本地改动”。完整哈希在悬停提示中，可与
+       `sha256sum output/rdf/kelmarsh_task1.nt.gz` 对照。 */
+    let versionShown = false;
+    function showVersion(s) {
+        const el = document.getElementById("kgVersion");
+        if (versionShown || !el) return;
+        versionShown = true;
+        const commit = s.kg_commit
+            ? `<a href="https://github.com/y2947392676/kelmarsh-wind-farm-kg/commit/${esc(s.kg_commit)}" target="_blank" rel="noopener">${esc(s.kg_commit_short)}</a>${s.kg_dirty ? ` ${T("ver.dirty")}` : ""}`
+            : T("ver.noGit");
+        const hash = s.export_sha256 ? `<span title="${esc(s.export_file)} · SHA-256 ${esc(s.export_sha256)}">${esc(s.export_sha256.slice(0, 12))}…</span>` : "–";
+        el.innerHTML = `${T("ver.graph")} kelmarsh-wind-farm-kg @ ${commit} · ${T("ver.export")} ${hash}`;
+    }
     async function waitForGraph() {
         for (;;) {
             const s = await fetch("/api/kg/status").then((r) => r.json());
-            if (s.loaded) { loading().hidden = true; return; }
+            if (s.loaded) { loading().hidden = true; showVersion(s); return; }
             loading().hidden = false;
             await new Promise((r) => setTimeout(r, 1200));
         }
@@ -82,16 +99,29 @@
        "open the CSV in Excel and look at cell CF5102".
        colLetter(1) = "A"，colLetter(27) = "AA"：即 Excel 列字母，答辩时可以说“在 Excel 中打开这个 CSV，看 CF5102 单元格”。 */
     const colLetter = (n) => { let s = ""; for (; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s; };
+    /* the drawer is a modal dialog: focus moves into it on open and back to the opener on close / 抽屉为模态对话框；打开时将焦点移入，关闭时将焦点还给触发控件。 */
+    let drawerOpener = null;
     function closeDrawer() {
-        document.getElementById("evidenceDrawer").classList.remove("is-open");
+        const drawer = document.getElementById("evidenceDrawer");
+        if (!drawer.classList.contains("is-open")) return;
+        drawer.classList.remove("is-open");
+        drawer.setAttribute("aria-hidden", "true");
         document.getElementById("evidenceOverlay").classList.remove("is-open");
+        if (drawerOpener && document.contains(drawerOpener)) drawerOpener.focus();
+        drawerOpener = null;
     }
-    async function openEvidence(file, line, cite) {
+    async function openEvidence(file, line, cite, opener = null) {
         const drawer = document.getElementById("evidenceDrawer");
         const body = document.getElementById("evidenceBody");
+        drawerOpener = opener || document.activeElement;
         body.innerHTML = `<div class="kg-muted">…</div>`;
+        drawer.setAttribute("role", "dialog");
+        drawer.setAttribute("aria-modal", "true");
+        drawer.setAttribute("aria-labelledby", "evidenceTitle");
+        drawer.setAttribute("aria-hidden", "false");
         drawer.classList.add("is-open");
         document.getElementById("evidenceOverlay").classList.add("is-open");
+        document.getElementById("evidenceClose").focus();
         let ev;
         try {
             ev = await api("evidence", { file, line }, { quiet: true });
@@ -132,10 +162,20 @@
     }
     document.addEventListener("click", (e) => {
         const b = e.target.closest(".kg-src");
-        if (b) { openEvidence(b.dataset.file, b.dataset.line, b.dataset.cite); return; }
+        if (b) { openEvidence(b.dataset.file, b.dataset.line, b.dataset.cite, b); return; }
         if (e.target.id === "evidenceClose" || e.target.id === "evidenceOverlay") closeDrawer();
     });
-    document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDrawer(); });
+    document.addEventListener("keydown", (e) => {
+        const drawer = document.getElementById("evidenceDrawer");
+        if (!drawer.classList.contains("is-open")) return;
+        if (e.key === "Escape") { closeDrawer(); return; }
+        if (e.key === "Tab") {             /* keep Tab inside the open drawer / 抽屉打开时将 Tab 焦点限制在其中。 */
+            const f = [...drawer.querySelectorAll("button, summary, a[href], [tabindex]:not([tabindex='-1'])")].filter((x) => x.offsetParent !== null);
+            if (!f.length) return;
+            if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
+            else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+        }
+    });
 
     /* ---------------------------------------------------------- tables / 表格 */
     /* columns: [{key, label (i18n key or text), render(row) -> html, num: bool}] / 列定义包含字段键、翻译键或标题、行渲染函数和数值标记。 */
@@ -220,7 +260,7 @@
     const utcMs = (t) => Date.parse(t.replace(" ", "T") + "Z");
     const hhmm = (ms) => new Date(ms).toISOString().slice(11, 16);
     let chartGroup = 0;
-    function timeCharts(el, rows, series, alarm, { height = 165, band = null, events = null, selected = null, onPick = null } = {}) {
+    function timeCharts(el, rows, series, alarm, { height = 165, firstHeight = null, band = null, events = null, selected = null, onPick = null } = {}) {
         const group = `kgTime${++chartGroup}`;
         const STEP = 600000;
         /* Build the full 10-minute grid from the first to the last stamp; a stamp with no row
@@ -239,24 +279,25 @@
         const lanes = events && events.length ? [...new Set(events.map((e) => String(e.code)))] : [];
         const laneH = lanes.length ? lanes.length * 18 + 46 : 0;
         el.innerHTML = (lanes.length ? `<div class="kg-chart kg-timeline" style="height:${laneH}px" id="${group}_tl"></div>` : "") +
-            series.map((_, i) => `<div class="kg-chart" style="height:${height}px" id="${group}_${i}"></div>`).join("");
+            series.map((_, i) => `<div class="kg-chart" style="height:${i === 0 && firstHeight ? firstHeight : height}px" id="${group}_${i}"></div>`).join("");
         const charts = series.map((s, i) => {
             const ch = chart(document.getElementById(`${group}_${i}`));
             ch.group = group;
             const data = full.map((t) => [t, byMs.has(t) ? (s.value(byMs.get(t)) ?? null) : null]);
             ch.setOption({
                 ...baseOption(), useUTC: true, legend: { show: false },
-                grid: { left: 64, right: 24, top: 26, bottom: 24, containLabel: false },
+                grid: { left: 64, right: 24, top: i === 0 && alarmMs !== null && !lanes.length ? 46 : 26, bottom: 24, containLabel: false },
                 title: { text: s.title || s.label, textStyle: { color: "#CBD5E1", fontSize: 12 }, left: 4, top: 0 },
                 tooltip: { ...baseOption().tooltip, valueFormatter: (v) => (v === null || v === undefined ? "–" : fmt(v)),
                     axisPointer: { type: "line", label: { formatter: (p) => stampLabel(p.value) } } },
-                xAxis: { type: "time", min: lo, max: hi, ...axis,
+                xAxis: { type: "time", min: lo, max: hi, ...axis, splitNumber: el.clientWidth < 560 ? 4 : 8,
                     axisLabel: { ...axis.axisLabel, formatter: (v) => hhmm(v), hideOverlap: true } },
                 yAxis: { type: "value", scale: true, ...axis },
                 series: [{ type: "line", data, connectNulls: false, symbolSize: 5, lineStyle: { width: 2 },
                     markLine: alarmMs !== null && alarmMs >= lo - STEP && alarmMs <= hi + STEP ? {
                         symbol: "none", silent: true, lineStyle: { color: "#EF4444", type: "dashed" },
-                        label: lanes.length ? { show: false } : { formatter: `⚠ ${alarm.slice(11)}`, color: "#fca5a5" }, data: [{ xAxis: alarmMs }] } : undefined,
+                        label: i === 0 && !lanes.length ? { formatter: `${alarm.slice(11)} UTC`, color: "#f6a5a3", fontSize: 11 } : { show: false },
+                        data: [{ xAxis: alarmMs }] } : undefined,
                     markArea: bandLo !== null && bandHi !== null ? {
                         silent: true, itemStyle: { color: "rgba(239, 68, 68, 0.10)" },
                         label: i === 0 ? { show: true, position: "insideBottomLeft", formatter: T("chart.alarmRow"), color: "#94A3B8", fontSize: 10 } : { show: false },

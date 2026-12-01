@@ -34,6 +34,11 @@ Open http://127.0.0.1:8000 .
   are loaded into an in-memory Oxigraph SPARQL store (about 10 s). After that, pages and queries
   answer within a second or two.
 - Stop the app with **Ctrl+C** in the same terminal.
+- **Which graph version is shown.** The footer of every page shows the commit of the course clone it
+  reads and the SHA-256 of the RDF export it loaded (also in `GET /api/kg/status`). Compare with
+  `git -C ../kelmarsh-wind-farm-kg log -1` and `sha256sum ../kelmarsh-wind-farm-kg/output/rdf/kelmarsh_task1.nt.gz`.
+  The tag `task1-final` marks the Task 1 submission in both repositories.
+  每个页面的页脚显示读取的课程仓库提交号和已载入 RDF 导出文件的 SHA-256；两个仓库的 `task1-final` 标签对应 Task 1 提交版本。
 - The **evidence panel** (the cited line of the original CSV file) needs the raw Kelmarsh files.
   Download `Kelmarsh_SCADA_2021_4456.zip` (467 MB) from https://zenodo.org/records/16807551 and
   unzip it to `kelmarsh-wind-farm-kg/raw_data/Kelmarsh_SCADA_2021_4456/` (see that README).
@@ -61,9 +66,13 @@ Open http://127.0.0.1:8000 .
 
 ## 2. Pages / 页面
 
+The main navigation has three entries: **Alarm investigation 告警调查**, **Turbines & signals
+风机与信号** and **Method & validation 方法与验证** (with its own sub-navigation).
+
 | Page | Address | Content |
 |---|---|---|
-| Overview 概况 | `/` | Key numbers, scope, the turbines, links to the three questions, node and edge counts |
+| Alarm investigation 告警调查 | `/` | One screen per alarm: the alarm ledger with filters (turbine, status, code/message/id, date range, sort; ↑ ↓ keys), and for the selected alarm its summary with the cited Status row, alarms in the same second, how often its code occurs, the 13 signals before and after it on one UTC time axis (Q3, window adjustable), the values with their SCADA rows, and its place in the graph with the SPARQL that was run. The address keeps the alarm, window, signals and filters (`#event=event:Kelmarsh_6:L842&before=120`), so a link reopens the same view. The "Related signals (Q5)" view is reserved for Task 2 |
+| Overview 概况 | `/method` | Key numbers, scope, the turbines, node and edge counts |
 | Turbine 风机详情 | `/turbine/1`, `/turbine/6` | 3D model: click a part to see its real signals; alarm calendar; all alarm events; signals 60 min before and 30 min after the selected alarm |
 | Structure 图谱结构 | `/structure` | Schema (6 node types, 5 relationships), component–signal links from the manual table, stable identifiers |
 | Queries 查询 | `/queries` | Q1–Q3 with editable, searchable parameters, path diagram with real node ids, the SPARQL query that was run, charts, result tables; **SPARQL console** (`/queries#sparql`) for any SELECT query, with examples |
@@ -132,7 +141,9 @@ the SHACL report shows 0 violations.
 
 ## 6. Use of LLMs
 
-The code was written with Claude Code (model Claude Opus 5.5) on 2026-11-17 and checked by the
-author. On 2026-11-30 Claude Code (same model) changed the data access to SPARQL and added the
-SPARQL console and the SHACL panel; the API tests above check the answers. No graph fact comes from a model: the app only displays the course project's graph and
-source files.
+Claude Code (Claude Opus 5.5, 2026-11-17, 2026-11-30 and 2026-12-01) and Codex (2026-11-30) assisted with
+implementation, review and documentation. The application displays the course graph and its source records.
+The API tests check the expected query results. The course repository records the use of AI tools and the
+verification procedure. [Course reproducibility record](https://github.com/y2947392676/kelmarsh-wind-farm-kg#8-use-of-llms)
+
+Claude Code 和 Codex 辅助了实现、审查及文档整理。网页展示课程图谱及其来源记录，查询结果通过 API 测试核验。

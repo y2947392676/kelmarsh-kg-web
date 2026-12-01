@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{# Alarm investigation page. Every element with an id below is filled or read by
+   page_investigate.js; the template holds only the structure and the translatable labels.
+   告警调查页。下面每个带 id 的元素都由 page_investigate.js 填充或读取；模板只包含结构和可翻译的标签。 #}
+{% block content %}
+<!-- filter bar: one compact row / 紧凑的单行筛选栏。 -->
+<form class="inv-bar" id="invFilters" role="search" autocomplete="off">
+    <label for="fTurbine" data-i18n="inv.turbine"></label>
+    <select id="fTurbine" name="turbine"></select>
+    <label for="fStatus" data-i18n="inv.status"></label>
+    <select id="fStatus" name="status">
+        <option value="" data-i18n="inv.allStatus"></option>
+        <option value="Stop">Stop</option>
+        <option value="Warning">Warning</option>
+    </select>
+    <label for="fQ" data-i18n="inv.search"></label>
+    <input id="fQ" class="inv-search" name="q" type="search" data-i18n-placeholder="inv.searchPh">
+    <label for="fFrom" data-i18n="inv.from"></label>
+    <input id="fFrom" name="from" type="date" min="2020-01-01" max="2021-12-31">
+    <span class="inv-dash">–</span>
+    <label for="fTo" data-i18n="inv.to"></label>
+    <input id="fTo" name="to" type="date" min="2020-01-01" max="2021-12-31">
+    <button type="button" class="kg-textbtn" id="invReset" data-i18n="inv.reset"></button>
+    <span class="inv-scope" id="invScope"></span>
+</form>
+
+{# Filter names (turbine, status, q, from, to) are the keys of the page state and of the address
+   (#turbine=...&q=...). Labels are visually hidden but read by screen readers.
+   筛选字段名（turbine、status、q、from、to）就是页面状态和地址（#turbine=...&q=...）中的键。
+   标签在视觉上隐藏，但屏幕阅读器可以读到。 #}
+<div class="inv-layout">
+    <!-- alarm ledger / 告警台账 -->
+    <section class="inv-ledger" aria-labelledby="invLedgerTitle">
+        <div class="inv-ledger-head">
+            <h2 id="invLedgerTitle" data-i18n="inv.ledger"></h2>
+            <span class="inv-count" id="invCount"></span>
+            <button type="button" class="kg-textbtn" id="invSort"></button>
+        </div>
+        <div class="inv-list" id="invList" tabindex="0" role="listbox" aria-labelledby="invLedgerTitle"></div>
+    </section>
+
+    <!-- selected alarm / 选中的告警 -->
+    {# Detail: #invMessage when nothing is selected or the selection was filtered out, otherwise
+       #invContent (header, Q3 window, values, graph path). aria-live announces the change.
+       详情区：未选择或选择被筛选掉时显示 #invMessage，否则显示 #invContent（标题、Q3 时间窗、数值、
+       图谱路径）。aria-live 会把变化通知读屏软件。 #}
+    <section class="inv-detail" id="invDetail" aria-live="polite">
+        <button type="button" class="kg-textbtn inv-back" id="invBack" data-i18n="inv.back"></button>
+        <div class="inv-message" id="invMessage" hidden></div>
+        <div id="invContent" hidden>
+            <header id="invHead"></header>
+
+            <section class="inv-trend">
+                <div class="inv-trend-bar">
+                    <div class="kg-tabs" role="tablist">
+                        <button type="button" class="kg-tab is-active" data-view="all" data-i18n="inv.viewAll"></button>
+                        <button type="button" class="kg-tab" data-view="related" data-i18n="inv.viewRelated"></button>
+                    </div>
+                    <form class="inv-window" id="invWindow">
+                        <span data-i18n="inv.before"></span>
+                        <select name="before" aria-label="before"><option>30</option><option selected>60</option><option>120</option><option>180</option></select>
+                        <span data-i18n="inv.after"></span>
+                        <select name="after" aria-label="after"><option>10</option><option selected>30</option><option>60</option><option>120</option></select>
+                        <span data-i18n="inv.minutes"></span>
+                    </form>
+                </div>
+                <div data-pane-view="all">
+                    <div class="inv-summary-line" id="invSummaryLine"></div>
+                    <div class="inv-signals" id="invSignals"></div>
+                    <div class="inv-charts" id="invCharts"></div>
+                    <div class="inv-window-alarms" id="invWindowAlarms"></div>
+                </div>
+                <div data-pane-view="related" hidden>
+                    <p class="inv-related-note" data-i18n="inv.relatedTodo"></p>
+                </div>
+            </section>
+
+            {# Collapsed by default: the charts answer the question first; the values with their
+               SCADA source lines and the SPARQL are one click away for checking.
+               默认折叠：先由图表回答问题；带 SCADA 来源行的数值和 SPARQL 点一下即可展开核对。 #}
+            <details class="inv-section" id="invValuesSection">
+                <summary><b data-i18n="inv.values"></b><span id="invValuesHint"></span></summary>
+                <div id="invTable"></div>
+            </details>
+
+            <details class="inv-section">
+                <summary><b data-i18n="inv.path"></b><span data-i18n="inv.pathSub"></span></summary>
+                <div id="invPathDiagram"></div>
+                <p class="kg-small kg-muted" style="margin:12px 0 4px"><span data-i18n="q.sparql"></span> · <span id="invSparqlFile"></span></p>
+                <pre class="kg-sparql-text" id="invSparql"></pre>
+            </details>
+        </div>
+    </section>
+</div>
+{% endblock %}
+{% block scripts %}<script src="/static/js/page_investigate.js?v=10"></script>{% endblock %}

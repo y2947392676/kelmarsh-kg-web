@@ -4,14 +4,13 @@
    方法页（/method）：数据范围、图谱规模、各风机计数、三个计划问题，以及节点/关系数量。数据来自
    GET /api/kg/overview 和 /api/kg/meta；数字取自课程项目的 build_summary.json 和 check_report.md，与报告一致。 */
 (async () => {
-    const { api, fmt, esc, chart, axis, baseOption, T } = window.kg;
+    const { api, fmt, esc, T } = window.kg;
     const L = window.kgI18n;
     const [o, meta] = await Promise.all([api("overview"), api("meta")]);
     const c = o.checks;
     document.getElementById("scopeLine").textContent =
         `${meta.turbines.map((t) => t.name).join(", ")} · ${meta.years.join(", ")} · ` +
         `${o.nodes_by_type.Signal} signals · ${o.nodes_by_type.EventCode} codes · Stop/Warning`;
-    let nodeChart, edgeChart;
 
     function render() {
         const kpi = (label, value, sub, good) =>
@@ -39,21 +38,18 @@
 
         document.getElementById("builtAt").textContent = o.built_at_utc;
 
-        const bar = (el, data, color) => {
-            const ch = el.__chart || (el.__chart = chart(el));
-            const entries = Object.entries(data).sort((a, b) => a[1] - b[1]);
-            ch.setOption({
-                ...baseOption(), legend: { show: false }, grid: { left: 10, right: 60, top: 10, bottom: 10, containLabel: true },
-                tooltip: { trigger: "item", formatter: (p) => `${esc(p.name)}: ${fmt(p.value)}` },
-                xAxis: { type: "log", ...axis, axisLabel: { show: false } },
-                yAxis: { type: "category", data: entries.map(([k]) => L.label(k)), ...axis },
-                series: [{ type: "bar", data: entries.map(([, v]) => v), itemStyle: { color, borderRadius: [0, 4, 4, 0] },
-                    label: { show: true, position: "right", color: "#CBD5E1", formatter: (p) => fmt(p.value) } }],
-            }, true);
-            return ch;
+        /* counts span five orders of magnitude, so a sorted table states them directly instead of bar lengths / 计数跨越五个数量级，直接用排序表格呈现数值。 */
+        const counts = (el, data) => {
+            const entries = Object.entries(data).sort((a, b) => b[1] - a[1]);
+            const total = entries.reduce((n, [, v]) => n + v, 0);
+            el.innerHTML = `<table class="kg-table kg-count-table"><thead><tr><th>${T("ov.type")}</th><th class="num">${T("ov.count")}</th>
+                <th class="num">${T("ov.share")}</th></tr></thead><tbody>${entries.map(([k, v]) => `<tr><td>${esc(L.label(k))}
+                ${!L.label(k).includes(k) ? ` <code class="kg-muted">${esc(k)}</code>` : ""}</td><td class="num">${fmt(v)}</td>
+                <td class="num kg-muted">${v / total >= 0.001 ? (100 * v / total).toFixed(1) + "%" : "<0.1%"}</td></tr>`).join("")}</tbody>
+                <tfoot><tr><td>${T("ov.total")}</td><td class="num">${fmt(total)}</td><td></td></tr></tfoot></table>`;
         };
-        nodeChart = bar(document.getElementById("nodeChart"), o.nodes_by_type, "#38BDF8");
-        edgeChart = bar(document.getElementById("edgeChart"), o.edges_by_type, "#F59E0B");
+        counts(document.getElementById("nodeTable"), o.nodes_by_type);
+        counts(document.getElementById("edgeTable"), o.edges_by_type);
     }
     render();
     L.onChange(render);

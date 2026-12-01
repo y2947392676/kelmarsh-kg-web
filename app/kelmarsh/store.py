@@ -121,8 +121,59 @@ def rdf_store():
                         kg_rdf.write_ntriples(kg_common.load_graph())
                     except FileNotFoundError as exc:
                         raise KGUnavailable(f"{exc}. Run `python build.py` in {KG_DIR}.") from exc
+                # Record which export file is loaded, by content, just before loading it, so the
+                # page can show the exact file behind every answer (see provenance()).
+                # 在载入前按内容记录要载入的导出文件，页面据此显示每个答案背后的确切文件（见 provenance()）。
+                _loaded_export.update(_file_sha256(kg_rdf.NT_EXPORT))
                 _store = kg_rdf.open_store()
     return _store
+
+
+# ---------------------------------------------------------------- provenance of the running app
+# 运行中网页的来源：读取的是课程仓库哪个提交、载入的是哪个 RDF 导出文件。
+# provenance() answers "which version of the graph is this page showing?": the commit of the
+# kelmarsh_kg clone it reads (git rev-parse HEAD; None if the clone has no .git, e.g. a zip
+# download), whether tracked files differ from that commit, and the SHA-256 of the
+# kelmarsh_task1.nt.gz that was actually loaded. Compare with `git log` and `sha256sum` in a
+# fresh clone to show that the demo is the published version. The commit is read once per
+# process (restart the app after pulling).
+# provenance() 回答“这个页面显示的是哪个版本的图谱”：它读取的 kelmarsh_kg 仓库的提交号（git rev-parse HEAD；
+# 没有 .git 时为 None，例如下载的 zip）、受版本控制的文件是否与该提交不同，以及实际载入的 kelmarsh_task1.nt.gz
+# 的 SHA-256。在全新克隆中用 `git log` 和 `sha256sum` 对照，即可说明演示的就是公开版本。提交号每个进程只读一次
+# （拉取新版本后重启网页）。
+_loaded_export: dict = {}
+
+
+def _file_sha256(path: Path) -> dict:
+    import hashlib
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return {"export_file": path.relative_to(KG_DIR).as_posix() if path.is_relative_to(KG_DIR) else str(path),
+            "export_sha256": h.hexdigest(), "export_bytes": path.stat().st_size}
+
+
+def _git(*args) -> str | None:
+    import subprocess
+    try:
+        out = subprocess.run(["git", "-C", str(KG_DIR), *args], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return out.stdout.strip() if out.returncode == 0 else None
+
+
+@lru_cache(maxsize=1)
+def _kg_commit() -> dict:
+    commit = _git("rev-parse", "HEAD")
+    dirty = _git("status", "--porcelain", "--untracked-files=no")
+    return {"kg_commit": commit, "kg_commit_short": commit[:7] if commit else None,
+            "kg_dirty": bool(dirty) if dirty is not None else None}
+
+
+def provenance() -> dict:
+    """Commit of the kelmarsh_kg clone and SHA-256 of the loaded RDF export (empty until loaded). / 课程仓库提交号与已载入 RDF 导出文件的 SHA-256（载入前为空）。"""
+    return {**_kg_commit(), **_loaded_export}
 
 
 def sparql(query: str) -> list[dict]:

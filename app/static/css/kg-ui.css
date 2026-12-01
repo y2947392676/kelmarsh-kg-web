@@ -1,0 +1,321 @@
+[hidden] { display: none !important; }   /* the hidden attribute must win over component display rules / hidden 属性优先于部件设置的 display 规则。 */
+/* Kelmarsh alarm investigation - visual system (loaded after graphite-pro.css and kg.css).
+   Principles: one flat dark surface per region instead of stacked cards; hairline rules
+   instead of boxes; square controls; one accent colour for the current selection; red/amber
+   only for alarm status; a fixed type scale (12 / 13 / 14 / 16 / 22).
+   Kelmarsh 告警调查界面的样式，覆盖较早载入的主题，使用平面区域和细线，强调色标识当前选择，
+   红色和琥珀色只用于告警状态，字号固定为 12 / 13 / 14 / 16 / 22 五档。
+
+   How it works: the file is loaded last and redefines the theme's CSS variables in :root, so the
+   older rules of graphite-pro.css and kg.css pick up the new colours without being edited.
+   State rules used by the scripts: .is-active (tab / nav), .is-selected (ledger and table row),
+   [aria-pressed="true"] (component list), [hidden] (always wins), .is-open (evidence drawer).
+   工作方式：本文件最后载入，在 :root 中重新定义主题的 CSS 变量，graphite-pro.css 和 kg.css 中较早的
+   规则无需修改就会使用新颜色。脚本用到的状态规则：.is-active（标签页、导航）、.is-selected（台账行和
+   表格行）、[aria-pressed="true"]（部件列表）、[hidden]（始终优先）、.is-open（原文抽屉）。 */
+
+:root {
+    --gp-bg-canvas: #0c0f12;
+    --gp-bg-surface: #12161b;
+    --gp-bg-card: #12161b;
+    --gp-bg-card-hover: #181d24;
+    --gp-bg-elevated: #181d24;
+    --gp-bg-input: #0c0f12;
+    --gp-border-subtle: #1f252d;
+    --gp-border-default: #2b323c;
+    --gp-border-focus: #4c8dff;
+    --gp-text-primary: #e8ebef;
+    --gp-text-secondary: #b4bcc6;
+    --gp-text-muted: #858f9b;
+    --gp-text-dim: #5d6672;
+    --gp-accent-primary: #3b82f6;
+    --gp-accent-bright: #6ea8ff;
+    --gp-accent-glow: rgba(59, 130, 246, 0.14);
+    --gp-status-fault: #f0524f;
+    --gp-status-warn: #e5a03a;
+    --gp-status-normal: #3fb27f;
+    --gp-radius-sm: 3px;
+    --gp-radius-md: 4px;
+    --gp-radius-lg: 6px;
+    --gp-radius-pill: 3px;
+    --ui-row: 34px;
+    --ui-ctl: 32px;
+}
+
+body.kg-page { font-size: 14px; letter-spacing: 0; line-height: 1.45; }
+:focus-visible { outline: 2px solid var(--gp-border-focus); outline-offset: 1px; }
+
+/* ------------------------------------------------------------ top bar and navigation / 顶部栏与导航 */
+.gp-topbar { min-height: 48px; padding: 0 20px; background: var(--gp-bg-surface); border-bottom: 1px solid var(--gp-border-subtle); }
+.gp-brand-logo { width: 24px; height: 24px; font-size: 11px; border-radius: 3px; }
+.gp-brand-title { font-size: 14px; font-weight: 600; }
+.kg-real-badge { background: none; border: 0; padding: 0; color: var(--gp-text-muted); font-size: 12px; }
+.kg-real-badge .gp-pill-dot { display: none; }
+.gp-nav { gap: 0; align-self: stretch; }
+.gp-nav-item { border-radius: 0; padding: 0 14px; height: 48px; font-size: 14px; color: var(--gp-text-muted);
+    border-bottom: 2px solid transparent; background: none !important; }
+.gp-nav-item:hover { color: var(--gp-text-primary); }
+.gp-nav-item.is-active { color: var(--gp-text-primary); border-bottom-color: var(--gp-accent-primary); font-weight: 600; }
+.gp-lang-toggle { border: 0; background: none; }
+.gp-lang-btn { font-size: 12px; padding: 4px 8px; }
+.gp-lang-btn.is-active { background: var(--gp-bg-elevated); box-shadow: none; }
+
+.kg-subnav { max-width: none; margin: 0; padding: 0 20px; gap: 0; background: var(--gp-bg-surface); border-bottom: 1px solid var(--gp-border-subtle); }
+.kg-subnav-item { border: 0; border-radius: 0; padding: 10px 14px; font-size: 13px; border-bottom: 2px solid transparent; background: none !important; }
+.kg-subnav-item.is-active { color: var(--gp-text-primary); border-bottom-color: var(--gp-accent-primary); }
+
+/* ------------------------------------------------------------ page frame and headings / 页面框架与标题 */
+.kg-main { padding: 20px 24px 48px; }
+.kg-hero { margin-bottom: 16px; }
+.kg-eyebrow { color: var(--gp-text-muted); letter-spacing: 0.04em; font-size: 12px; font-weight: 500; }
+.kg-hero h1 { font-size: 22px; font-weight: 600; letter-spacing: 0; }
+.kg-hero p { font-size: 14px; color: var(--gp-text-secondary); }
+code { background: none; color: var(--gp-text-secondary); padding: 0; font-size: 12.5px; }
+
+/* panels: flat surfaces, no outline / 无边框的平面面板 */
+.kg-panel { background: var(--gp-bg-surface); border: 0; border-radius: var(--gp-radius-lg); padding: 16px 20px; }
+.kg-panel > h3 { font-size: 16px; font-weight: 600; margin-bottom: 6px; }
+.kg-panel > .kg-panel-sub { font-size: 13px; }
+.kg-kpi { background: var(--gp-bg-surface); border: 0; border-radius: var(--gp-radius-lg); padding: 14px 16px; }
+.kg-kpi strong { font-size: 24px; font-weight: 600; }
+.kg-kpi.is-good strong { color: var(--gp-text-primary); }
+.kg-facts div { background: none; padding: 0; }
+
+/* tables: one style everywhere / 共用表格样式 */
+.kg-table-wrap { border: 0; border-top: 1px solid var(--gp-border-subtle); border-radius: 0; }
+.kg-table { font-size: 13px; }
+.kg-table th, .kg-table td { padding: 7px 10px; border-bottom: 1px solid var(--gp-border-subtle); vertical-align: middle; }
+.kg-table th { background: var(--gp-bg-surface); color: var(--gp-text-muted); font-weight: 500; font-size: 12px; white-space: nowrap; }
+.kg-table tbody tr:hover { background: var(--gp-bg-card-hover); }
+.kg-table tr.is-selected { background: var(--gp-accent-glow); box-shadow: inset 3px 0 0 var(--gp-accent-primary); }
+
+/* alarm status: a square marker and the word, no pill / 用方形标记和文字显示告警状态。 */
+.kg-status { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0 !important; background: none !important;
+    font-size: 13px; font-weight: 500; border-radius: 0; }
+.kg-status::before { content: ""; width: 8px; height: 8px; border-radius: 1px; background: currentColor; flex: none; }
+.kg-status.Stop { color: var(--gp-status-fault); }
+.kg-status.Warning { color: var(--gp-status-warn); }
+.kg-status.correct, .kg-status.ok { color: var(--gp-status-normal); }
+.kg-status.wrong { color: var(--gp-status-fault); }
+
+/* source link: reads as a reference, not as a button / 来源链接使用引用链接的样式。 */
+.kg-src { background: none; border: 0; padding: 0; color: var(--gp-accent-bright); font-size: 12.5px;
+    text-decoration: underline; text-decoration-color: rgba(110, 168, 255, 0.4); text-underline-offset: 3px; }
+.kg-src:hover { background: none; text-decoration-color: currentColor; }
+
+/* controls: square, 32 px high / 方角控件，高 32 像素。 */
+.kg-form input, .kg-form select, .kg-ctl, .inv-bar input, .inv-bar select {
+    height: var(--ui-ctl); background: var(--gp-bg-canvas); color: var(--gp-text-primary); border: 1px solid var(--gp-border-default);
+    border-radius: var(--gp-radius-sm); padding: 0 9px; font-size: 13px; color-scheme: dark; }
+.kg-form label { font-size: 12px; }
+.kg-btn { height: var(--ui-ctl); padding: 0 14px; border-radius: var(--gp-radius-sm); font-weight: 600; background: var(--gp-accent-primary); }
+.kg-btn:hover { background: #2f6fd8; }
+.kg-btn-ghost, .kg-chip { height: 28px; display: inline-flex; align-items: center; gap: 6px; background: none; color: var(--gp-text-secondary);
+    border: 1px solid var(--gp-border-default); border-radius: var(--gp-radius-sm); padding: 0 10px; font-size: 13px; cursor: pointer; }
+.kg-btn-ghost:hover, .kg-chip:hover { color: var(--gp-text-primary); border-color: #3b4450; }
+.kg-chip.is-active { color: var(--gp-text-primary); border-color: var(--gp-accent-primary); background: var(--gp-accent-glow); }
+.kg-textbtn { background: none; border: 0; padding: 0; color: var(--gp-accent-bright); font-size: 13px; cursor: pointer; }
+.kg-textbtn:hover { text-decoration: underline; }
+
+/* tabs: underline / 用下划线标记标签页。 */
+.kg-tabs { gap: 0; border-bottom: 1px solid var(--gp-border-subtle); margin-bottom: 14px; }
+.kg-tab { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 8px 14px; font-size: 14px; color: var(--gp-text-muted); margin-bottom: -1px; }
+.kg-tab:hover { color: var(--gp-text-primary); }
+.kg-tab.is-active { background: none; color: var(--gp-text-primary); border-bottom-color: var(--gp-accent-primary); font-weight: 600; }
+
+.kg-note { background: none; border: 0; padding: 0; color: var(--gp-text-secondary); font-size: 13px; }
+.kg-why { font-size: 14px; }
+
+/* query path: flat nodes / 查询路径使用平面节点。 */
+.kg-path-node { background: var(--gp-bg-canvas); border: 1px solid var(--gp-border-subtle); border-radius: var(--gp-radius-md); }
+.kg-path-node.is-start { border: 1px solid var(--gp-accent-primary); box-shadow: none; }
+.kg-path-start { background: var(--gp-accent-primary); color: #fff; border-radius: 2px; }
+.kg-path-node em { color: var(--gp-text-secondary); }
+.kg-path-edge b { color: var(--gp-text-muted); }
+
+/* evidence drawer / 证据抽屉 */
+.gp-alarm-drawer.kg-drawer { background: var(--gp-bg-surface); border-left: 1px solid var(--gp-border-default); box-shadow: -12px 0 32px rgba(0, 0, 0, 0.45); }
+.kg-drawer:focus { outline: none; }
+.kg-table tr.is-cited td { background: rgba(229, 160, 58, 0.14); color: #f3d29b; }
+.kg-raw, .kg-sparql-text { background: var(--gp-bg-canvas); border: 1px solid var(--gp-border-subtle); }
+
+/* turbine page / 风机页面 */
+.kg-viewer { border: 0; border-radius: var(--gp-radius-lg); }
+.kg-part-list div { background: none; border-bottom: 1px solid var(--gp-border-subtle); border-radius: 0; padding: 7px 0; font-size: 13px; }
+
+/* ================================================================ alarm investigation / 告警调查 */
+.kg-page-investigate .kg-main { max-width: none; padding: 0; }
+
+/* filter bar: one compact row under the navigation / 导航下方的单行筛选栏。 */
+.inv-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 20px;
+    background: var(--gp-bg-surface); border-bottom: 1px solid var(--gp-border-subtle); }
+.inv-bar select { width: 128px; }
+.inv-bar .inv-search { flex: 1 1 260px; max-width: 420px; }
+.inv-bar input[type="date"] { width: 150px; }
+.inv-bar .inv-dash { color: var(--gp-text-dim); }
+.inv-bar .inv-scope { margin-left: auto; color: var(--gp-text-muted); font-size: 12px; white-space: nowrap; }
+.inv-bar label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+.inv-layout { display: grid; grid-template-columns: 560px minmax(0, 1fr); min-height: calc(100vh - 101px); }
+
+/* alarm ledger: a table with column headers / 含列标题的告警台账。
+   Sticky below the 48 px top bar with its own scroll area, so the list stays in view while the
+   detail column scrolls; the column template is shared by the header row and the data rows.
+   固定在 48 像素顶部栏下方，并有独立的滚动区域，详情栏滚动时列表仍可见；列模板由表头行和数据行共用。 */
+.inv-ledger { border-right: 1px solid var(--gp-border-subtle); display: flex; flex-direction: column; min-width: 0;
+    position: sticky; top: 48px; height: calc(100vh - 48px); }
+.inv-ledger-head { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--gp-border-subtle); }
+.inv-ledger-head h2 { margin: 0; font-size: 14px; font-weight: 600; }
+.inv-ledger-head .inv-count { color: var(--gp-text-muted); font-size: 12px; }
+.inv-ledger-head .kg-textbtn { margin-left: auto; font-size: 12px; }
+.inv-list { flex: 1; overflow-y: auto; outline: none; }
+.inv-list:focus-visible { box-shadow: inset 0 0 0 2px var(--gp-border-focus); }
+.inv-cols, .inv-row { display: grid; grid-template-columns: 146px 30px 78px 46px minmax(0, 1fr); gap: 10px; align-items: center; padding: 0 16px; }
+.inv-cols { height: 30px; font-size: 12px; color: var(--gp-text-muted); border-bottom: 1px solid var(--gp-border-subtle);
+    position: sticky; top: 0; background: var(--gp-bg-canvas); z-index: 1; }
+.inv-row { height: var(--ui-row); font-size: 13px; border-bottom: 1px solid #171c22; cursor: pointer; }
+.inv-row:hover { background: var(--gp-bg-card-hover); }
+.inv-row.is-selected { background: var(--gp-accent-glow); box-shadow: inset 3px 0 0 var(--gp-accent-primary); }
+.inv-row.is-selected .inv-msg, .inv-row.is-selected .inv-time { color: var(--gp-text-primary); }
+.inv-time { font-family: var(--gp-font-mono); font-size: 12.5px; color: var(--gp-text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.inv-tb, .inv-code { font-family: var(--gp-font-mono); font-size: 12.5px; }
+.inv-tb { color: var(--gp-text-muted); }
+.inv-msg { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gp-text-secondary); }
+.inv-empty { padding: 16px; color: var(--gp-text-muted); }
+
+/* detail column / 详情栏 */
+.inv-detail { min-width: 0; padding: 18px 24px 40px; }
+.inv-message { padding: 40px 0; color: var(--gp-text-muted); font-size: 14px; }
+.inv-message strong { display: block; color: var(--gp-text-primary); font-size: 16px; margin-bottom: 6px; font-weight: 600; }
+
+.inv-head { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+.inv-head h1 { margin: 0; font-size: 22px; font-weight: 600; line-height: 1.25; }
+.inv-head .inv-codeno { font-family: var(--gp-font-mono); color: var(--gp-text-primary); margin-right: 8px; }
+.inv-head .kg-status { font-size: 14px; }
+.inv-head .inv-actions { margin-left: auto; display: flex; gap: 16px; align-items: baseline; }
+.inv-outside { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 4px 10px; font-size: 13px;
+    color: #f3d29b; background: rgba(229, 160, 58, 0.12); border-radius: var(--gp-radius-sm); }
+.inv-meta { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 8px; font-size: 13px; color: var(--gp-text-secondary); }
+.inv-meta b { color: var(--gp-text-muted); font-weight: 400; margin-right: 6px; }
+.inv-meta .mono { font-family: var(--gp-font-mono); font-size: 12.5px; }
+.inv-meta a { color: var(--gp-text-primary); }
+.inv-related { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 8px; font-size: 13px; color: var(--gp-text-muted); }
+.inv-related .kg-textbtn { font-size: 13px; }
+
+/* trend section / 趋势区域 */
+.inv-trend { margin-top: 18px; border-top: 1px solid var(--gp-border-subtle); padding-top: 12px; }
+.inv-trend-bar { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; }
+.inv-trend-bar .kg-tabs { border: 0; margin: 0; }
+.inv-trend-bar .kg-tab { padding: 6px 2px; margin-right: 18px; font-size: 14px; }
+.inv-window { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: 13px; color: var(--gp-text-muted); }
+.inv-window select { height: 28px; background: var(--gp-bg-canvas); color: var(--gp-text-primary); border: 1px solid var(--gp-border-default);
+    border-radius: var(--gp-radius-sm); padding: 0 6px; font-size: 13px; color-scheme: dark; }
+.inv-summary-line { margin: 10px 0 8px; font-size: 13px; color: var(--gp-text-secondary); }
+.inv-summary-line details { display: inline; }
+.inv-summary-line summary { display: inline; cursor: pointer; color: var(--gp-text-muted); margin-left: 8px; }
+.inv-summary-line summary::-webkit-details-marker { display: none; }
+.inv-summary-line .inv-fullnote { display: block; margin-top: 6px; color: var(--gp-text-muted); font-size: 12.5px; }
+
+.inv-signals { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 4px; }
+.inv-sig { height: 26px; display: inline-flex; align-items: center; gap: 8px; padding: 0 4px 0 9px; font-size: 12.5px;
+    border-radius: var(--gp-radius-sm); background: var(--gp-bg-elevated); color: var(--gp-text-primary); }
+.inv-sig i { width: 8px; height: 8px; border-radius: 1px; flex: none; }
+.inv-sig button { background: none; border: 0; color: var(--gp-text-muted); font-size: 14px; cursor: pointer; padding: 0 4px; line-height: 1; }
+.inv-sig button:hover { color: var(--gp-text-primary); }
+.inv-picker { position: relative; }
+.inv-picker > summary { list-style: none; height: 26px; display: inline-flex; align-items: center; padding: 0 9px; font-size: 12.5px;
+    color: var(--gp-accent-bright); cursor: pointer; border: 1px dashed var(--gp-border-default); border-radius: var(--gp-radius-sm); }
+.inv-picker > summary::-webkit-details-marker { display: none; }
+.inv-picker-menu { position: absolute; z-index: 20; top: 30px; left: 0; width: 360px; max-height: 340px; overflow: auto;
+    background: var(--gp-bg-elevated); border: 1px solid var(--gp-border-default); border-radius: var(--gp-radius-md);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5); padding: 6px 0; }
+.inv-picker-menu label { display: flex; align-items: center; gap: 10px; padding: 6px 12px; font-size: 13px; cursor: pointer; color: var(--gp-text-secondary); }
+.inv-picker-menu label:hover { background: var(--gp-bg-card-hover); color: var(--gp-text-primary); }
+.inv-picker-menu input { accent-color: var(--gp-accent-primary); }
+.inv-picker-menu small { margin-left: auto; color: var(--gp-text-dim); font-family: var(--gp-font-mono); }
+
+.inv-charts .kg-chart { border-bottom: 1px solid #171c22; }
+.inv-related-note { margin: 14px 0; color: var(--gp-text-secondary); font-size: 14px; }
+
+/* evidence: values, graph, SPARQL / 证据区包括数值、图谱和 SPARQL。 */
+.inv-section { margin-top: 22px; }
+.inv-section > summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--gp-text-primary); padding: 8px 0;
+    border-top: 1px solid var(--gp-border-subtle); list-style: none; }
+.inv-section > summary::-webkit-details-marker { display: none; }
+.inv-section > summary::before { content: "▸"; display: inline-block; width: 16px; color: var(--gp-text-muted); transition: transform 0.15s; }
+.inv-section[open] > summary::before { transform: rotate(90deg); }
+.inv-section > summary span { font-weight: 400; color: var(--gp-text-muted); font-size: 12.5px; margin-left: 8px; }
+.inv-back { display: none; }
+
+@media (max-width: 1180px) {
+    .inv-layout { grid-template-columns: 420px minmax(0, 1fr); }
+    .inv-cols, .inv-row { grid-template-columns: 128px 32px 76px 46px minmax(0, 1fr); gap: 8px; }
+    .inv-bar .inv-scope { display: none; }
+}
+/* Below 860 px (phones, narrow windows) the two columns become one: ledger first, detail below;
+   the top bar and the ledger stop being sticky so they do not cover the detail.
+   860 像素以下（手机、窄窗口）两栏变为一栏：先台账，详情在下；顶部栏和台账不再固定，避免遮住详情。 */
+@media (max-width: 860px) {
+    .gp-topbar { padding: 0 16px; position: static; }
+    .gp-nav-item { padding: 0 10px; height: 44px; font-size: 13px; }
+    .kg-real-badge { display: none; }
+    .inv-bar { padding: 10px 16px; }
+    .inv-bar select { width: calc(50% - 4px); }
+    .inv-bar .inv-search { flex-basis: 100%; max-width: none; }
+    .inv-bar input[type="date"] { width: calc(50% - 14px); }
+    .inv-layout { display: block; }
+    .inv-ledger { position: static; height: auto; border-right: 0; }
+    .inv-list { max-height: 52vh; }
+    .inv-cols, .inv-row { grid-template-columns: 96px 28px 72px 42px minmax(0, 1fr); gap: 8px; padding: 0 16px; }
+    .inv-cols span:nth-child(1)::after { content: ""; }
+    .inv-time small { display: none; }
+    .inv-detail { padding: 16px 16px 40px; border-top: 1px solid var(--gp-border-subtle); min-height: 100vh; }
+    .inv-back { display: inline-block; margin-bottom: 10px; }
+    .inv-head h1 { font-size: 19px; }
+    .inv-head .inv-actions { margin-left: 0; width: 100%; }
+    .inv-window { margin-left: 0; }
+    .inv-picker-menu { width: min(340px, calc(100vw - 32px)); }
+}
+
+.inv-section > summary b { font-weight: 600; }
+
+/* method page: counts as a sorted table / 方法页以排序表格展示数量。 */
+.kg-count-table { width: 100%; }
+.kg-count-table code { font-size: 11.5px; margin-left: 6px; }
+.kg-count-table tfoot td { color: var(--gp-text-muted); font-size: 12px; border-bottom: 0; }
+
+/* turbine page: component list / 风机页面中的部件列表。 */
+.tb-comps { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--gp-border-subtle); }
+.tb-comp > button { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 10px; padding: 9px 10px;
+    background: none; border: 0; border-bottom: 1px solid var(--gp-border-subtle); color: var(--gp-text-secondary); font: inherit; font-size: 13px;
+    text-align: left; cursor: pointer; }
+.tb-comp > button:hover { background: var(--gp-bg-card-hover); color: var(--gp-text-primary); }
+.tb-comp > button[aria-pressed="true"] { background: var(--gp-accent-glow); box-shadow: inset 3px 0 0 var(--gp-accent-primary); color: var(--gp-text-primary); }
+.tb-comp > button b { font-weight: 600; }
+.tb-comp > button code { color: var(--gp-text-dim); font-size: 11.5px; margin-left: 8px; }
+.tb-comp > button small { color: var(--gp-text-muted); font-size: 12px; }
+.tb-comp-signals { padding: 4px 10px 10px 13px; border-bottom: 1px solid var(--gp-border-subtle); }
+.tb-comp-signals div { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; font-size: 12.5px; }
+.tb-comp-actions { display: flex; gap: 14px; align-items: center; margin: 0 0 8px; min-height: 20px; font-size: 12.5px; color: var(--gp-text-muted); }
+
+/* Window alarms under the Q3 charts (page_investigate.js renderWindowAlarms): one compact row per
+   alarm; the current alarm is highlighted. / Q3 图表下方的窗口内告警：每条告警一行紧凑显示，当前告警高亮。 */
+.inv-window-alarms { margin-top: 14px; }
+.inv-wa-title { font-size: 13px; font-weight: 600; margin: 0 0 6px; color: var(--gp-text-primary, #F8FAFC); }
+.inv-wa-title span { font-weight: 400; color: var(--gp-text-muted); margin-left: 8px; font-size: 12px; }
+.inv-wa-list { display: flex; flex-direction: column; border: 1px solid rgba(255,255,255,0.06); border-radius: 6px; overflow: hidden; }
+.inv-wa-row { display: grid; grid-template-columns: 70px 74px 44px minmax(0, 1fr) auto auto auto; gap: 10px; align-items: center;
+  padding: 4px 10px; font-size: 12.5px; border-top: 1px solid rgba(255,255,255,0.05); }
+.inv-wa-row:first-child { border-top: 0; }
+.inv-wa-row.is-current { background: rgba(59, 130, 246, 0.14); box-shadow: inset 3px 0 0 #3B82F6; }
+.inv-wa-time, .inv-wa-end, .inv-wa-id { font-family: var(--gp-font-mono, ui-monospace, monospace); font-size: 12px; }
+.inv-wa-msg { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inv-wa-end { color: var(--gp-text-muted); }
+.inv-wa-end.is-past { color: #FCA5A5; }
+.inv-wa-id { background: none; border: 1px solid rgba(255,255,255,0.14); border-radius: 4px; color: #93C5FD; padding: 1px 6px; cursor: pointer; }
+.inv-wa-id:hover, .inv-wa-id:focus-visible { border-color: #93C5FD; }
+.inv-wa-id.is-current { border: 0; color: var(--gp-text-secondary); cursor: default; }
+@media (max-width: 640px) {
+  .inv-wa-row { grid-template-columns: 64px 70px 40px minmax(0, 1fr); }
+  .inv-wa-end, .inv-wa-row .kg-src { grid-column: span 2; }
+}

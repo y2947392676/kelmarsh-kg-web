@@ -14,14 +14,27 @@ router = APIRouter(tags=["pages"])
 templates = Jinja2Templates(directory=str(TEMPLATE_DIR))
 
 
+# three entries in the main navigation; each page belongs to one of them
+# 主导航有三个入口，每个页面归入其中一个入口。
+GROUP = {"investigate": "investigate", "turbine": "turbines",
+         "overview": "method", "structure": "method", "queries": "method", "statistics": "method", "checks": "method"}
+
+
 def _page(request: Request, name: str, active: str, **context):
     # the turbines in the navigation come from the built graph (build_summary.json)
     # 导航中的风机来自图谱构建摘要。
     return templates.TemplateResponse(request=request, name=name,
-                                      context={"active": active, "turbines": store.scope_turbines(), **context})
+                                      context={"active": active, "group": GROUP[active],
+                                               "turbines": store.scope_turbines(), **context})
 
 
 @router.get("/", response_class=HTMLResponse)
+def investigate_page(request: Request):
+    """Alarm investigation: alarm ledger, the selected alarm, its signals and evidence. / 告警调查页面包括告警台账、选中的事件、信号和证据。"""
+    return _page(request, "investigate.html", "investigate")
+
+
+@router.get("/method", response_class=HTMLResponse)
 def overview_page(request: Request):
     """Method and validation: scope, graph size and checks (the former overview page). / 方法与校验页面展示数据范围、图谱规模和检查结果。"""
     return _page(request, "overview.html", "overview")

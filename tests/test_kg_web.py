@@ -18,7 +18,7 @@ def client():
     return TestClient(app)
 
 
-@pytest.mark.parametrize("path", ["/", "/turbine/1", "/turbine/6", "/structure", "/queries", "/statistics", "/checks"])
+@pytest.mark.parametrize("path", ["/", "/method", "/turbine/1", "/turbine/6", "/structure", "/queries", "/statistics", "/checks"])
 def test_pages_load(client, path):
     r = client.get(path)
     assert r.status_code == 200
@@ -34,8 +34,16 @@ def test_unknown_turbine_page(client):
 def test_navigation_lists_the_built_turbines(client):
     """Turbines in the navigation come from the built graph, not from the code. / 导航中的风机列表来自已构建的图谱。"""
     assert store.scope_turbines() == [1, 6]
-    html = client.get("/").text
+    html = client.get("/turbine/6").text          # sub-navigation of "Turbines & signals" / 风机与信号的二级导航。
     assert 'href="/turbine/1"' in html and 'href="/turbine/6"' in html
+    home = client.get("/").text                   # three main entries / 三个主导航入口。
+    assert all(h in home for h in ('href="/"', 'href="/turbine/6"', 'href="/method"'))
+
+
+def test_investigation_page(client):
+    html = client.get("/").text
+    assert 'id="invList"' in html and "page_investigate.js" in html
+    assert 'id="invList"' not in client.get("/method").text
 
 
 # Turbines, years, loaded days and query defaults are read from the graph (report example L842 by default).
@@ -199,6 +207,23 @@ def test_q3_alarms_in_the_same_second(client):
     # 省略 ID 时返回该秒的首条告警。
     c = client.get("/api/kg/query/q3", params={"turbine": 6, "event_start": "2021-02-05 08:40:36"}).json()
     assert c["event_id"] == "event:Kelmarsh_6:L863"
+
+
+# /api/kg/status names the kelmarsh_kg commit it reads and the SHA-256 of the RDF export it loaded;
+# both must match the files on disk (git rev-parse HEAD, hashlib over the .nt.gz).
+# /api/kg/status 给出读取的课程仓库提交号和已载入 RDF 导出文件的 SHA-256；两者都必须与磁盘上的文件一致。
+def test_status_names_commit_and_export_hash(client):
+    import hashlib
+    import subprocess
+    client.get("/api/kg/query/q2")          # make sure the store is loaded / 确保 RDF 存储已载入
+    s = client.get("/api/kg/status").json()
+    kg_rdf, _ = store.rdf_modules()
+    assert s["loaded"] and s["export_file"] == "output/rdf/kelmarsh_task1.nt.gz"
+    assert s["export_sha256"] == hashlib.sha256(kg_rdf.NT_EXPORT.read_bytes()).hexdigest()
+    head = subprocess.run(["git", "-C", str(store.KG_DIR), "rev-parse", "HEAD"], capture_output=True, text=True)
+    if head.returncode == 0:
+        assert s["kg_commit"] == head.stdout.strip() and s["kg_commit_short"] == s["kg_commit"][:7]
+        assert isinstance(s["kg_dirty"], bool)
 
 
 # The Q3 note counts 13 signal columns (time and source line are not signals).

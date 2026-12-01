@@ -30,7 +30,7 @@ const turbine = turbines.find((t) => t.number === N);
 const compById = Object.fromEntries(components.map((c) => [c.id, c]));
 const sigById = Object.fromEntries(signals.map((s) => [s.id, s]));
 
-const state = { part: null, partLabel: null, status: "", day: "", event: null, window: null };
+const state = { comps: [], part: null, partLabel: null, status: "", day: "", event: null, window: null };
 const DEFAULT_SIGNALS = ["Drive train acceleration (mm/ss)", "Rotor speed (RPM)", "Power (kW)", "Wind speed (m/s)"];
 
 /* ---------- header / 页面标题 */
@@ -42,37 +42,53 @@ function renderHeader() {
 /* ---------- 3D viewer / 三维查看器 */
 initTurbine3D(document.getElementById("viewer3d"), {
     name: turbine.name,
-    onPartSelect: (alias, label) => { state.part = alias; state.partLabel = label; renderPart(); renderWindow(); },
+    onPartSelect: (alias, label) => pick(partComponents(alias), alias, label),
 });
 
+const PART_ZH = { rotor: "转子", shaft: "主轴", gearbox: "齿轮箱", oilcool: "油冷装置", generator: "发电机", pitch: "变桨系统",
+    yaw: "偏航电机", fancool: "风冷装置", control: "控制柜" };
+const compName = (cid) => { const zh = L.zhOnly(cid); return zh !== cid ? zh : cid.split(":")[1].replace(/_/g, " "); };
+
 function partSignalColumns() {
-    const comps = partComponents(state.part);
-    return comps.flatMap((c) => (compById[c]?.signals || []).map((s) => `${s.name} (${s.unit})`));
+    return state.comps.flatMap((c) => (compById[c]?.signals || []).map((s) => `${s.name} (${s.unit})`));
 }
 
-/* renderPart: the part picked in the 3D model (alias and its Chinese name) and, for each matching graph
-   component (see partComponents), its signals with this turbine's observation count and the manual-table
-   source line. Nothing picked -> the hint is shown; a part with no component -> the "no signal" note.
-   renderPart：显示在 3D 模型中选中的部件（别名及中文名），并对每个匹配的图谱部件（见 partComponents）列出其信号、
-   本风机的观测数和人工映射表来源行。未选择时显示提示；部件没有对应图谱部件时显示“没有对应信号”的说明。 */
+/* components of the graph as a list; a 3D click selects the matching ones, a list click selects one / 单击模型部件选中匹配的列表项；单击列表只选中对应部件。
+   Sorted by number of signals (gearbox 4, generator bearing 2, the others 1). Each row shows the signal
+   count and the observations of this turbine; the selected component expands to its signals with the
+   manual-table source line. state.comps drives the Q3 charts below (renderWindow); an empty selection
+   shows the four default signals. Clicking the selected component again clears it.
+   按信号数排序（齿轮箱 4 个、发电机轴承 2 个、其余各 1 个）。每行显示信号数和本风机的观测数；选中的部件展开显示其
+   信号及人工映射表来源行。state.comps 决定下方 Q3 图表显示哪些信号（renderWindow）；未选择时显示 4 个默认信号。
+   再次点击已选中的部件即取消选择。 */
 function renderPart() {
-    const name = document.getElementById("partName");
     const box = document.getElementById("partSignals");
-    const hint = document.getElementById("partHint");
-    if (!state.part) { name.textContent = "–"; box.innerHTML = ""; hint.hidden = false; return; }
-    hint.hidden = true;
-    name.textContent = L.lang() === "zh" ? `${state.partLabel} · ${({ rotor: "转子", shaft: "主轴", gearbox: "齿轮箱", oilcool: "油冷装置", generator: "发电机", pitch: "变桨系统", yaw: "偏航电机", fancool: "风冷装置", control: "控制柜" })[state.part] || "未知部件"}` : state.partLabel;
-    const comps = partComponents(state.part);
-    if (!comps.length) { box.innerHTML = `<p class="kg-note">${T("tb.noSignal")}</p>`; return; }
-    box.innerHTML = comps.map((cid) => {
-        const c = compById[cid];
-        return `<h4 style="margin:10px 0 6px"><code>${esc(cid)}</code> ${esc(L.zhOnly(cid) !== cid ? L.zhOnly(cid) : "")}</h4>
-            <div class="kg-part-list">${c.signals.map((s) => {
-                const sig = sigById[s.id];
-                return `<div><span>${esc(L.label(s.name))} <span class="kg-muted">(${esc(s.unit)})</span></span>
-                    <span class="kg-small kg-muted">${fmt(sig?.observations)} · ${sourceButton(s.source_file, s.source_line)}</span></div>`;
-            }).join("")}</div>`;
+    const actions = document.getElementById("partActions");
+    const picked = state.part ? (L.lang() === "zh" ? `${state.partLabel} · ${PART_ZH[state.part] || "未知部件"}` : state.partLabel) : "";
+    actions.innerHTML = state.part || state.comps.length
+        ? `<span>${picked ? `3D: ${esc(picked)}` : ""}${state.part && !state.comps.length ? ` — ${T("tb.noComp")}` : ""}</span>
+           <button type="button" class="kg-textbtn" id="partClear">${T("tb.allComps")}</button>`
+        : "";
+    actions.querySelector("#partClear")?.addEventListener("click", () => pick([], null));
+    const list = [...components].sort((a, b) => b.signals.length - a.signals.length || a.id.localeCompare(b.id));
+    box.innerHTML = list.map((c) => {
+        const on = state.comps.includes(c.id);
+        const obs = c.signals.reduce((n, s) => n + (sigById[s.id]?.observations || 0), 0);
+        return `<li class="tb-comp"><button type="button" data-comp="${esc(c.id)}" aria-pressed="${on}">
+                <span><b>${esc(compName(c.id))}</b><code>${esc(c.id)}</code></span>
+                <small>${c.signals.length} ${T("tb.compSignals")} · ${fmt(obs)}</small></button>
+            ${on ? `<div class="tb-comp-signals">${c.signals.map((s) => `<div><span>${esc(L.label(s.name))} <span class="kg-muted">(${esc(s.unit)})</span></span>
+                <span class="kg-small kg-muted">${fmt(sigById[s.id]?.observations)} · ${sourceButton(s.source_file, s.source_line)}</span></div>`).join("")}</div>` : ""}</li>`;
     }).join("");
+    box.querySelectorAll("[data-comp]").forEach((b) => b.addEventListener("click", () => {
+        const cid = b.dataset.comp;
+        pick(state.comps.length === 1 && state.comps[0] === cid && !state.part ? [] : [cid], null);
+        box.querySelector(`[data-comp="${CSS.escape(cid)}"]`)?.focus();
+    }));
+}
+function pick(comps, part, label) {
+    state.comps = comps; state.part = part; state.partLabel = label || null;
+    renderPart(); renderWindow();
 }
 
 /* ---------- calendar of alarm days / 告警日期日历 */

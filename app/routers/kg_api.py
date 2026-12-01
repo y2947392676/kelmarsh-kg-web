@@ -42,8 +42,13 @@ def _call(fn, *args, **kwargs):
 
 @router.get("/status")
 def status():
-    """Whether the graph is loaded yet (it is loaded in the background at start-up). / 返回启动后在后台加载的图谱是否就绪。"""
-    return {"loaded": store.is_loaded(), "kg_dir": str(store.KG_DIR), "backend": "SPARQL (Oxigraph, in memory)"}
+    """Whether the graph is loaded yet (it is loaded in the background at start-up), and which
+    version: the kelmarsh_kg commit and the SHA-256 of the loaded RDF export (store.provenance).
+
+    返回启动后在后台加载的图谱是否就绪，以及版本：课程仓库提交号和已载入 RDF 导出文件的 SHA-256。
+    """
+    return {"loaded": store.is_loaded(), "kg_dir": str(store.KG_DIR), "backend": "SPARQL (Oxigraph, in memory)",
+            **store.provenance()}
 
 
 @router.get("/meta")
